@@ -12,6 +12,9 @@
 //   - Remember across a reset when a cleanup removed the broker's configs and
 //     the republish never completed, and retry it on the next boot (issue #203)
 //   - Drive ha_discovery_manager_t and ha_discovery_cleanup_t to completion
+//   - Hold the reboot until MQTT has sent everything queued before it (a
+//     barrier message that has to come back from the broker), so the reboot's
+//     MQTT teardown does not wait on a client that is still writing
 //
 // NOT responsible for:
 //   - Building or publishing discovery payloads (ha_discovery_manager)
@@ -122,9 +125,31 @@ class DiscoveryLifecycleManager {
   // fingerprint.
   static constexpr uint32_t kRecordVersion = 5;
 
-  // Grace period between a successful publish and the reboot, so the last
-  // discovery packets leave through MQTT before the reset.
-  static constexpr uint32_t kRebootDelayMs = 5000;
+  // Before the reboot, MQTT must have sent everything queued ahead of it. A run
+  // leaves the client busy for a while: the last discovery configs and, on a
+  // slow link, a queue the publish backoff kept full the whole run. Rebooting
+  // into that hangs: ESPHome's MQTT teardown (on_shutdown()/teardown(), from
+  // App.safe_reboot()) calls into the ESP-IDF MQTT client, which waits for the
+  // client's lock while the client's own task is blocked writing to the socket
+  // -- up to its network timeout (10 s), longer than the 5 s task watchdog. On
+  // a single-core ESP32-C6 on a -70 dBm link that crashed every discovery
+  // reboot ("Task wdt", loop task blocked 4.9 s in the shutdown).
+  //
+  // So RebootPending publishes a barrier message to a topic the bridge
+  // subscribes to (kRebootBarrierTopicFormat) and reboots when the broker
+  // delivers it back. MQTT keeps one connection's packets in order, so the
+  // echo proves everything published before the barrier has left the device
+  // and reached the broker. The ERD cache publisher stays paused while the
+  // reboot is pending (GeappliancesBridge::update_publisher_state_()), so
+  // nothing large is queued behind the barrier. A barrier that was dropped
+  // (queue full) or sent before the subscription took effect is republished
+  // every kRebootBarrierRetryMs. If none comes back within
+  // kRebootDrainTimeoutMs (MQTT down, broker gone), the device reboots anyway,
+  // as before this change.
+  static constexpr uint32_t kRebootDrainTimeoutMs = 60000;
+  static constexpr uint32_t kRebootBarrierRetryMs = 2000;
+  // printf format; the argument is the device ID
+  static constexpr const char* kRebootBarrierTopicFormat = "geappliances/%s/bridge/reboot_barrier";
 
   // Upper bound on how long Cleaning or Publishing may go WITHOUT progress:
   // Cleaning measures from the last topic removed, Publishing from the last
@@ -180,14 +205,14 @@ class DiscoveryLifecycleManager {
   //   Publishing --run failed--> RebootPending (budget left) / Idle (spent)
   //   Publishing --kPhaseTimeoutMs with no successful publish--> same as a failed run
   //   Publishing --run complete--> RebootPending
-  //   RebootPending --kRebootDelayMs elapsed--> Idle
+  //   RebootPending --barrier echoed (MQTT drained) or kRebootDrainTimeoutMs--> Idle
   enum Phase : uint8_t {
     kPhaseIdle,           // nothing running; accepts the next request
     kPhaseQueuedInitial,  // initial publish requested, waiting for readiness
     kPhaseQueuedCleanup,  // cleanup + republish requested, waiting for readiness
     kPhaseCleaning,       // deleting stale discovery topics
     kPhasePublishing,     // a discovery run is in flight
-    kPhaseRebootPending,  // published and recorded; rebooting after the delay
+    kPhaseRebootPending,  // published and recorded; rebooting once MQTT has drained
     // Transient: a trigger won the atomic claim from Idle and is writing
     // trigger_ before publishing the queued phase. Only observable from
     // loop() if a trigger runs off the main loop; it exists so the
@@ -234,7 +259,7 @@ class DiscoveryLifecycleManager {
     // so begin_publish_() refuses to start a run whose buffers cannot fit and
     // lets the bounded abort reboot recover the heap instead.
     uint32_t (*read_largest_free_block)(void* context);
-    // Feeds the task watchdog while waiting out the reboot delay.
+    // Feeds the task watchdog while waiting for MQTT to drain before the reboot.
     void (*feed_watchdog)(void* context);
     // Restarts the device.
     void (*reboot)(void* context);
@@ -327,6 +352,13 @@ class DiscoveryLifecycleManager {
   // churns. Only a reset re-coalesces it. The caller has already confirmed the
   // firmware and logged why.
   void abort_publish_run_();
+  // Enters RebootPending and resets the barrier for this reboot.
+  void arm_reboot_();
+  // One RebootPending iteration: subscribe, (re)publish the barrier, and
+  // reboot once it came back or the drain timeout passed.
+  void run_reboot_pending_();
+  void reboot_now_(const char* why);
+  static void on_reboot_barrier_(const char* topic, const char* payload, size_t payload_len, void* arg);
 
   ha_discovery_manager_t* ha_discovery_manager_{nullptr};
   DeviceIdentityManager* device_identity_manager_{nullptr};
@@ -360,6 +392,14 @@ class DiscoveryLifecycleManager {
   // republished a second time in the same boot.
   bool initial_publish_done_{false};
   uint32_t reboot_start_ms_{0};
+  // Reboot barrier (see kRebootDrainTimeoutMs). The payload is
+  // "<reboot_start_ms_>:<sequence>"; any barrier of this reboot that comes back
+  // counts, since each one follows everything queued before it.
+  char reboot_barrier_topic_[128]{};
+  bool reboot_barrier_subscribed_{false};
+  uint32_t reboot_barrier_seq_{0};
+  uint32_t reboot_barrier_sent_ms_{0};
+  std::atomic<bool> reboot_barrier_echoed_{false};
   // When Cleaning/Publishing was entered; seeds progress_ms_ at phase entry
   // and is not read anywhere else -- both in-flight phases time out from
   // progress_ms_.

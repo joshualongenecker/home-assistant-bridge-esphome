@@ -1,5 +1,6 @@
 #include "discovery_lifecycle_manager.h"
 
+#include <cstdio>
 #include <cstring>
 #include <inttypes.h>
 
@@ -248,6 +249,11 @@ void DiscoveryLifecycleManager::init(
   this->trigger_ = kTriggerNone;
   this->initial_publish_done_ = false;
   this->reboot_start_ms_ = 0;
+  this->reboot_barrier_topic_[0] = '\0';
+  this->reboot_barrier_subscribed_ = false;
+  this->reboot_barrier_seq_ = 0;
+  this->reboot_barrier_sent_ms_ = 0;
+  this->reboot_barrier_echoed_.store(false, std::memory_order_relaxed);
   this->phase_start_ms_ = 0;
   this->progress_ms_ = 0;
   this->progress_snapshot_ = 0;
@@ -691,10 +697,9 @@ void DiscoveryLifecycleManager::finish_publish_() {
     this->hooks_.write_abort_reboot_count(this->hooks_.context, 0);
   }
 
-  ESP_LOGI(TAG, "%s HA discovery publish complete, preparing reboot...", trigger_kind);
+  ESP_LOGI(TAG, "%s HA discovery publish complete; rebooting once MQTT has sent everything", trigger_kind);
 
-  this->set_phase_(kPhaseRebootPending);
-  this->reboot_start_ms_ = this->get_time_ms_();
+  this->arm_reboot_();
 }
 // Failed-run contract shared by the publish-timeout abort and a FAILED run: the
 // run's allocations are released and no record is saved, so the next boot's
@@ -732,8 +737,88 @@ void DiscoveryLifecycleManager::abort_publish_run_() {
   ESP_LOGW(TAG, "HA discovery aborted; rebooting to recover the heap (attempt %" PRIu8
            " of %" PRIu8 ")",
            static_cast<uint8_t>(armed + 1), static_cast<uint8_t>(kMaxAbortReboots));
-  this->set_phase_(kPhaseRebootPending);
+  this->arm_reboot_();
+}
+
+void DiscoveryLifecycleManager::arm_reboot_() {
   this->reboot_start_ms_ = this->get_time_ms_();
+  this->reboot_barrier_subscribed_ = false;
+  this->reboot_barrier_seq_ = 0;
+  this->reboot_barrier_sent_ms_ = 0;
+  this->reboot_barrier_echoed_.store(false, std::memory_order_release);
+  const char* device_id = this->device_identity_manager_ != nullptr
+      ? this->device_identity_manager_->get_device_id() : nullptr;
+  const int len = snprintf(this->reboot_barrier_topic_, sizeof(this->reboot_barrier_topic_),
+                           kRebootBarrierTopicFormat, device_id != nullptr ? device_id : "");
+  if (device_id == nullptr || device_id[0] == '\0' || len <= 0 ||
+      static_cast<size_t>(len) >= sizeof(this->reboot_barrier_topic_)) {
+    // No usable topic: the drain timeout still bounds the wait
+    this->reboot_barrier_topic_[0] = '\0';
+  }
+  this->set_phase_(kPhaseRebootPending);
+}
+
+void DiscoveryLifecycleManager::on_reboot_barrier_(const char*, const char* payload,
+                                                   size_t payload_len, void* arg) {
+  auto* self = static_cast<DiscoveryLifecycleManager*>(arg);
+  if (self == nullptr || payload == nullptr) return;
+  // Only a barrier of this reboot: "<reboot_start_ms_>:<sequence>"
+  char prefix[16];
+  const int n = snprintf(prefix, sizeof(prefix), "%" PRIu32 ":", self->reboot_start_ms_);
+  if (n <= 0 || payload_len <= static_cast<size_t>(n) ||
+      memcmp(payload, prefix, static_cast<size_t>(n)) != 0) {
+    return;
+  }
+  self->reboot_barrier_echoed_.store(true, std::memory_order_release);
+}
+
+void DiscoveryLifecycleManager::reboot_now_([[maybe_unused]] const char* why) {
+  ESP_LOGI(TAG, "Rebooting after discovery cleanup + republish (%s)...", why);
+  if (this->reboot_barrier_subscribed_) {
+    mqtt_client_unsubscribe(&this->mqtt_client_adapter_->interface, this->reboot_barrier_topic_);
+    this->reboot_barrier_subscribed_ = false;
+  }
+  this->set_phase_(kPhaseIdle);
+  this->hooks_.reboot(this->hooks_.context);
+}
+
+void DiscoveryLifecycleManager::run_reboot_pending_() {
+  this->hooks_.feed_watchdog(this->hooks_.context);
+  const uint32_t now = this->get_time_ms_();
+  const uint32_t elapsed = now - this->reboot_start_ms_;
+
+  if (this->reboot_barrier_echoed_.load(std::memory_order_acquire)) {
+    ESP_LOGI(TAG, "MQTT has sent everything queued (barrier back after %" PRIu32 " ms)", elapsed);
+    this->reboot_now_("MQTT drained");
+    return;
+  }
+  if (elapsed >= kRebootDrainTimeoutMs) {
+    ESP_LOGW(TAG, "MQTT did not drain within %" PRIu32 " ms (no barrier came back); rebooting anyway",
+             kRebootDrainTimeoutMs);
+    this->reboot_now_("drain timeout");
+    return;
+  }
+
+  i_mqtt_client_t* mqtt = this->mqtt_client_adapter_ != nullptr
+      ? &this->mqtt_client_adapter_->interface : nullptr;
+  if (mqtt == nullptr || this->reboot_barrier_topic_[0] == '\0' || !mqtt_client_is_connected(mqtt)) {
+    return;  // the drain timeout bounds the wait
+  }
+  if (!this->reboot_barrier_subscribed_) {
+    mqtt_client_subscribe(mqtt, this->reboot_barrier_topic_, &DiscoveryLifecycleManager::on_reboot_barrier_, this);
+    this->reboot_barrier_subscribed_ = true;
+  }
+  if (this->reboot_barrier_seq_ != 0 && now - this->reboot_barrier_sent_ms_ < kRebootBarrierRetryMs) {
+    return;
+  }
+  char payload[24];
+  const int len = snprintf(payload, sizeof(payload), "%" PRIu32 ":%" PRIu32, this->reboot_start_ms_,
+                           this->reboot_barrier_seq_ + 1);
+  if (len <= 0) return;
+  // A dropped barrier (full queue) is retried after kRebootBarrierRetryMs like a lost one
+  mqtt_client_publish_raw(mqtt, this->reboot_barrier_topic_, payload, static_cast<size_t>(len), false);
+  this->reboot_barrier_seq_++;
+  this->reboot_barrier_sent_ms_ = now;
 }
 
 void DiscoveryLifecycleManager::loop() {
@@ -826,17 +911,9 @@ void DiscoveryLifecycleManager::loop() {
       this->finish_publish_();
       return;
 
-    case kPhaseRebootPending: {
-      this->hooks_.feed_watchdog(this->hooks_.context);
-      const uint32_t elapsed = this->get_time_ms_() - this->reboot_start_ms_;
-      if (elapsed < kRebootDelayMs) {
-        return;
-      }
-      ESP_LOGI(TAG, "Rebooting after discovery cleanup + republish...");
-      this->set_phase_(kPhaseIdle);
-      this->hooks_.reboot(this->hooks_.context);
+    case kPhaseRebootPending:
+      this->run_reboot_pending_();
       return;
-    }
   }
 }
 

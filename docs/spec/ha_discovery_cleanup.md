@@ -435,7 +435,7 @@ typedef struct {
 1. `ha_discovery_cleanup_configure()` — pass device ID, MQTT client, and time source
 2. `ha_discovery_cleanup_start()` — begin cleanup process
 3. Each loop iteration: `ha_discovery_cleanup_run()` — advance the state machine
-4. When `ha_discovery_cleanup_is_done()` returns true: destroy cleanup module, configure and start discovery manager for fresh publishing, drive publishing until complete, run the `confirm_firmware` hook and save the discovery record, wait 5 seconds, then call `safe_reboot()`
+4. When `ha_discovery_cleanup_is_done()` returns true: destroy cleanup module, configure and start discovery manager for fresh publishing, drive publishing until complete, run the `confirm_firmware` hook and save the discovery record, wait until MQTT has sent everything queued (the reboot barrier echoes back, at most 60 seconds), then call `safe_reboot()`
 
 ### 10.4 Independence
 
