@@ -238,7 +238,7 @@ Both setters store their value directly into the corresponding member variable. 
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `publisher_pause_phase_` | `PublisherPausePhase` | Publisher pause machine (`kIdle` / `kPaused` / `kResuming`), replacing the old `erd_cache_publisher_paused_` / `discovery_just_resumed_` boolean pair. `kPaused` while `ha_discovery_manager_is_processing()` holds; on resume the phase becomes `kResuming` and returns to `kIdle` once `erd_cache_mqtt_publisher_first_round_done()` confirms the post-resume drain finished — so the "Device is in steady state" log fires exactly once per pause cycle. |
+| `publisher_pause_phase_` | `PublisherPausePhase` | Publisher pause machine (`kIdle` / `kPaused` / `kResuming`), replacing the old `erd_cache_publisher_paused_` / `discovery_just_resumed_` boolean pair. `kPaused` while `ha_discovery_manager_is_processing()` holds or the lifecycle is in `kPhasePublishing` or `kPhaseRebootPending` (so ERD values do not refill the MQTT queue while the reboot is waiting for it to drain); on resume the phase becomes `kResuming` and returns to `kIdle` once `erd_cache_mqtt_publisher_first_round_done()` confirms the post-resume drain finished — so the "Device is in steady state" log fires exactly once per pause cycle. |
 
 The following state variables were previously members of `GeappliancesBridge` but have been extracted into their respective managers:
 
@@ -262,7 +262,7 @@ The following state variables were previously members of `GeappliancesBridge` bu
 | `kPhaseQueuedCleanup` | Cleanup + republish requested, waiting for readiness |
 | `kPhaseCleaning` | Deleting stale discovery topics |
 | `kPhasePublishing` | A discovery run is in flight |
-| `kPhaseRebootPending` | Published and recorded; rebooting after the delay |
+| `kPhaseRebootPending` | Published and recorded; rebooting once MQTT has drained (barrier echoed) or after `kRebootDrainTimeoutMs` |
 | `kPhaseClaimed` | Transient: a trigger won the atomic claim from Idle and is recording `trigger_` before publishing the queued phase; `loop()` treats it as busy |
 
 ```text
@@ -275,7 +275,7 @@ Cleaning --kPhaseTimeoutMs with no topic removed--> Idle  (aborted, no record)
 Publishing --run failed--> RebootPending       (budget left) / Idle (spent)
 Publishing --kPhaseTimeoutMs with no successful publish--> same as a failed run
 Publishing --run complete--> RebootPending
-RebootPending --5 s elapsed--> Idle
+RebootPending --barrier echoed (MQTT drained) or kRebootDrainTimeoutMs--> Idle
 ```
 
 `trigger_` (`kTriggerNone` / `kTriggerOta` / `kTriggerDiscoveryRefresh` / `kTriggerInitial`) records why the current phase was entered. It is orthogonal to the phase because the same cleanup → publish → reboot sequence runs for every trigger. `initial_publish_done_` is the one piece of state outside the phase: a sticky latch that keeps a fresh install from publishing twice in the same boot if the NVS record never landed.
@@ -358,7 +358,7 @@ The cleanup module is accessed via `ha_discovery_manager_.cleanup` and driven by
 
 After cleanup and discovery publishing complete, `DiscoveryLifecycleManager` reboots using `esphome::App.safe_reboot()` instead of `esphome::App.reboot()` (the `reboot` hook). `safe_reboot()` performs a graceful MQTT disconnect before resetting, ensuring a clean session end on the broker. This prevents the broker from thinking the device is still connected, which could cause stale availability topics or delayed reconnection events.
 
-A 5-second delay precedes the reboot to allow final discovery messages to transmit and the heap to stabilize. The reboot also defragments the heap after the memory-intensive cleanup and publish cycle.
+Before the reboot, the reboot waits until MQTT has sent everything queued before it: it subscribes to `geappliances/<device_id>/bridge/reboot_barrier`, publishes a non-retained barrier message there (`<reboot start ms>:<n>`, re-sent every 2 s, `kRebootBarrierRetryMs`) and reboots when the broker delivers that message back. MQTT keeps one connection's messages in order, so the echo proves every earlier publish (discovery configs and the ERD values that queued up behind them) has left the device. If the barrier never returns (MQTT down, broker gone) the device reboots anyway after 60 s (`kRebootDrainTimeoutMs`). ESPHome's MQTT teardown waits on the esp-mqtt client lock; if the MQTT task is still blocked writing a backlog, the main loop stalls in that shutdown long enough to trip the 5 s task watchdog on single-core chips, so the drain matters more than the delay it replaces. The reboot also defragments the heap after the memory-intensive cleanup and publish cycle.
 
 ### 11.10 Publisher Pause/Resume Rationale
 
@@ -367,5 +367,7 @@ The ERD cache publisher is paused during discovery activity to avoid competing f
 - MQTT queue overflow, leading to dropped messages
 - Retained-clear messages from cleanup being overwritten by late cache publishes
 - Unpredictable ordering of discovery config vs. value messages on the broker
+
+The pause also covers `kPhaseRebootPending`: the reboot waits for the MQTT queue to drain, and a resumed publisher would keep refilling it. The publisher resumes after the reboot.
 
 The pause/resume cycle ensures a clean separation: discovery messages are published without interference, then the cache publisher resumes and drains accumulated updates. The `first_round_done` mechanism confirms the publisher has completed a full cache round after resuming, returning `publisher_pause_phase_` from `kResuming` to `kIdle`. The `data_plane_readiness_` latch (`kSteady`) is set by `check_steady_state()` (called from the startup HSM), which also triggers discovery change detection at that point; this is the signal that gates HA discovery startup.

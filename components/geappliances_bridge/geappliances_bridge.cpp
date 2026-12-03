@@ -243,12 +243,20 @@ void GeappliancesBridge::loop() {
   /* ERD cache publisher state machine:
    *   kIdle     — publisher active; HA discovery not processing.
    *   kPaused   — publisher paused while ha_discovery_manager_is_processing()
-   *               is true.
+   *               is true, and while the reboot that follows discovery waits
+   *               for MQTT to drain (nothing may queue behind its barrier).
    *   kResuming — resumed after a pause; cleared once first_round_done()
    *               confirms the post-resume drain finished. */
 void GeappliancesBridge::update_publisher_state_()
 {
-  bool ha_discovery_active = ha_discovery_manager_is_processing(&this->ha_discovery_manager_);
+  /* The lifecycle phase as well as the run's own state: this runs before the
+   * lifecycle's loop(), so on the iteration a run finishes the manager is no
+   * longer processing while the reboot is not armed yet -- resuming there would
+   * start a publisher round right before the reboot. */
+  const DiscoveryLifecycleManager::Phase discovery_phase = this->discovery_lifecycle_manager_.phase();
+  bool ha_discovery_active = ha_discovery_manager_is_processing(&this->ha_discovery_manager_) ||
+                             discovery_phase == DiscoveryLifecycleManager::kPhasePublishing ||
+                             discovery_phase == DiscoveryLifecycleManager::kPhaseRebootPending;
 
   if (ha_discovery_active) {
     if (this->erd_cache_publisher_.cache != nullptr) {

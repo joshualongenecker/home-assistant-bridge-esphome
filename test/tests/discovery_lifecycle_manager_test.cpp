@@ -328,6 +328,20 @@ TEST_GROUP(discovery_lifecycle_manager)
     hooks_.stored = hooks_.saved;
     return true;
   }
+
+  /* RebootPending's first iteration subscribes and publishes the barrier; the
+   * broker's echo of it is what lets the next iteration reboot. */
+  void echo_reboot_barrier()
+  {
+    lifecycle_.loop();
+    mqtt_double_.simulate_message(mqtt_double_.last_published_topic_,
+                                  mqtt_double_.last_published_payload_);
+  }
+
+  std::string barrier_topic() const
+  {
+    return std::string("geappliances/") + identity_.get_device_id() + "/bridge/reboot_barrier";
+  }
 };
 
 /* ------------------------------------------------------------------ */
@@ -768,7 +782,7 @@ TEST(discovery_lifecycle_manager, failed_publish_records_nothing_and_arms_a_reco
   /* Releasing the run's ~52 KB does not release the fragmentation it caused --
    * the largest free block stays collapsed for the rest of the boot -- so the
    * armed phase has to actually reach a reset. */
-  esphome_hal_double_set_millis(DiscoveryLifecycleManager::kRebootDelayMs);
+  echo_reboot_barrier();
   lifecycle_.loop();
   CHECK_EQUAL(1, hooks_.reboot_calls);
   CHECK_EQUAL(1, (int) hooks_.abort_count);
@@ -781,7 +795,7 @@ TEST(discovery_lifecycle_manager, a_failed_publish_can_be_retried)
 
   /* Drive the reboot the abort armed; the machine must be able to accept the
    * next boot's retry once it comes back. */
-  esphome_hal_double_set_millis(DiscoveryLifecycleManager::kRebootDelayMs);
+  echo_reboot_barrier();
   lifecycle_.loop();
   CHECK_EQUAL(DiscoveryLifecycleManager::kPhaseIdle, lifecycle_.phase());
 
@@ -796,7 +810,7 @@ TEST(discovery_lifecycle_manager, abort_reboot_budget_stops_after_three_attempts
     enter_publishing();
     end_publish_run(ha_discovery_state_failed);
     CHECK_EQUAL(DiscoveryLifecycleManager::kPhaseRebootPending, lifecycle_.phase());
-    esphome_hal_double_set_millis(attempt * (int) DiscoveryLifecycleManager::kRebootDelayMs);
+    echo_reboot_barrier();
     lifecycle_.loop();
     CHECK_EQUAL(attempt, hooks_.reboot_calls);
     CHECK_EQUAL(attempt, (int) hooks_.abort_count);
@@ -846,7 +860,7 @@ TEST(discovery_lifecycle_manager, initial_publish_is_not_repeated_in_the_same_bo
 {
   enter_publishing();
   end_publish_run(ha_discovery_state_complete);
-  esphome_hal_double_set_millis(DiscoveryLifecycleManager::kRebootDelayMs);
+  echo_reboot_barrier();
   lifecycle_.loop();
 
   CHECK_EQUAL(DiscoveryLifecycleManager::kPhaseIdle, lifecycle_.phase());
@@ -865,37 +879,138 @@ TEST(discovery_lifecycle_manager, initial_publish_is_not_repeated_in_the_same_bo
 /* reboot pending -> idle                                              */
 /* ------------------------------------------------------------------ */
 
-TEST(discovery_lifecycle_manager, reboot_waits_out_the_delay_and_feeds_the_watchdog)
+TEST(discovery_lifecycle_manager, reboot_waits_for_the_mqtt_barrier_and_feeds_the_watchdog)
 {
   esphome_hal_double_set_millis(10000);
   enter_publishing();
   end_publish_run(ha_discovery_state_complete);
+  CHECK_EQUAL(DiscoveryLifecycleManager::kPhaseRebootPending, lifecycle_.phase());
 
-  /* Every loop iteration while waiting out the delay feeds the watchdog. */
-  esphome_hal_double_set_millis(10000 + DiscoveryLifecycleManager::kRebootDelayMs / 5);
+  /* First iteration: subscribe to the barrier topic and publish a barrier. */
   lifecycle_.loop();
-  esphome_hal_double_set_millis(10000 + DiscoveryLifecycleManager::kRebootDelayMs / 2);
+  CHECK_EQUAL(1, (int) mqtt_double_.subscribed_topics_.size());
+  STRCMP_EQUAL(barrier_topic().c_str(), mqtt_double_.subscribed_topics_.back().c_str());
+  STRCMP_EQUAL(barrier_topic().c_str(), mqtt_double_.last_published_topic_.c_str());
+  CHECK_FALSE(mqtt_double_.last_published_retain_);
+  const std::string barrier = mqtt_double_.last_published_payload_;
+
+  /* Until the barrier comes back the device stays up, however long it takes
+   * short of the drain timeout, and every iteration feeds the watchdog. */
+  esphome_hal_double_set_millis(10000 + DiscoveryLifecycleManager::kRebootDrainTimeoutMs - 1);
   lifecycle_.loop();
   CHECK_EQUAL(0, hooks_.reboot_calls);
   CHECK_EQUAL(2, hooks_.watchdog_calls);
-
-  esphome_hal_double_set_millis(10000 + DiscoveryLifecycleManager::kRebootDelayMs - 1);
-  lifecycle_.loop();
-  CHECK_EQUAL(0, hooks_.reboot_calls);
-  CHECK_EQUAL(3, hooks_.watchdog_calls);
   CHECK_EQUAL(DiscoveryLifecycleManager::kPhaseRebootPending, lifecycle_.phase());
 
-  esphome_hal_double_set_millis(10000 + DiscoveryLifecycleManager::kRebootDelayMs);
+  /* The broker delivers it back: everything queued before it has been sent. */
+  mqtt_double_.simulate_message(barrier_topic(), barrier);
   lifecycle_.loop();
   CHECK_EQUAL(1, hooks_.reboot_calls);
   CHECK_EQUAL(DiscoveryLifecycleManager::kPhaseIdle, lifecycle_.phase());
+  CHECK_EQUAL(1, (int) mqtt_double_.unsubscribed_topics_.size());
+  STRCMP_EQUAL(barrier_topic().c_str(), mqtt_double_.unsubscribed_topics_.back().c_str());
+}
+
+TEST(discovery_lifecycle_manager, reboot_republishes_a_barrier_that_did_not_come_back)
+{
+  enter_publishing();
+  end_publish_run(ha_discovery_state_complete);
+
+  /* A barrier dropped by a full queue, or sent before the subscription took
+   * effect, never comes back: it is republished every kRebootBarrierRetryMs. */
+  mqtt_double_.publish_should_fail_ = true;
+  lifecycle_.loop();
+  const int after_first = mqtt_double_.publish_calls_;
+  lifecycle_.loop();
+  CHECK_EQUAL(after_first, mqtt_double_.publish_calls_);
+
+  mqtt_double_.publish_should_fail_ = false;
+  esphome_hal_double_set_millis(DiscoveryLifecycleManager::kRebootBarrierRetryMs);
+  lifecycle_.loop();
+  CHECK_EQUAL(after_first + 1, mqtt_double_.publish_calls_);
+  CHECK(mqtt_double_.last_published_payload_ != "");
+
+  mqtt_double_.simulate_message(mqtt_double_.last_published_topic_,
+                                mqtt_double_.last_published_payload_);
+  lifecycle_.loop();
+  CHECK_EQUAL(1, hooks_.reboot_calls);
+}
+
+TEST(discovery_lifecycle_manager, a_barrier_from_another_reboot_does_not_count)
+{
+  esphome_hal_double_set_millis(5000);
+  enter_publishing();
+  end_publish_run(ha_discovery_state_complete);
+  lifecycle_.loop();
+
+  /* A stale barrier (another boot's, or a retained one) proves nothing about
+   * this reboot's queue. */
+  mqtt_double_.simulate_message(barrier_topic(), "1234:1");
+  mqtt_double_.simulate_message(barrier_topic(), "garbage");
+  lifecycle_.loop();
+  CHECK_EQUAL(0, hooks_.reboot_calls);
+  CHECK_EQUAL(DiscoveryLifecycleManager::kPhaseRebootPending, lifecycle_.phase());
+}
+
+TEST(discovery_lifecycle_manager, reboot_waits_for_mqtt_to_reconnect_before_the_barrier)
+{
+  enter_publishing();
+  end_publish_run(ha_discovery_state_complete);
+
+  /* Nothing can be sent while MQTT is down: no subscription, no barrier. */
+  mqtt_double_.connected_ = false;
+  const int publishes = mqtt_double_.publish_calls_;
+  lifecycle_.loop();
+  CHECK_EQUAL(0, (int) mqtt_double_.subscribed_topics_.size());
+  CHECK_EQUAL(publishes, mqtt_double_.publish_calls_);
+  CHECK_EQUAL(0, hooks_.reboot_calls);
+
+  mqtt_double_.connected_ = true;
+  echo_reboot_barrier();
+  lifecycle_.loop();
+  CHECK_EQUAL(1, hooks_.reboot_calls);
+}
+
+TEST(discovery_lifecycle_manager, reboot_goes_ahead_when_mqtt_never_drains)
+{
+  esphome_hal_double_set_millis(10000);
+  enter_publishing();
+  end_publish_run(ha_discovery_state_complete);
+  mqtt_double_.connected_ = false;
+
+  esphome_hal_double_set_millis(10000 + DiscoveryLifecycleManager::kRebootDrainTimeoutMs - 1);
+  lifecycle_.loop();
+  CHECK_EQUAL(0, hooks_.reboot_calls);
+
+  /* MQTT down or the broker gone: the drain timeout bounds the wait and the
+   * device reboots as it did before the barrier. */
+  esphome_hal_double_set_millis(10000 + DiscoveryLifecycleManager::kRebootDrainTimeoutMs);
+  lifecycle_.loop();
+  CHECK_EQUAL(1, hooks_.reboot_calls);
+  CHECK_EQUAL(DiscoveryLifecycleManager::kPhaseIdle, lifecycle_.phase());
+}
+
+TEST(discovery_lifecycle_manager, an_abort_reboot_also_waits_for_the_barrier)
+{
+  enter_publishing();
+  end_publish_run(ha_discovery_state_failed);
+  CHECK_EQUAL(DiscoveryLifecycleManager::kPhaseRebootPending, lifecycle_.phase());
+
+  lifecycle_.loop();
+  CHECK_EQUAL(0, hooks_.reboot_calls);
+  STRCMP_EQUAL(barrier_topic().c_str(), mqtt_double_.last_published_topic_.c_str());
+
+  mqtt_double_.simulate_message(mqtt_double_.last_published_topic_,
+                                mqtt_double_.last_published_payload_);
+  lifecycle_.loop();
+  CHECK_EQUAL(1, hooks_.reboot_calls);
 }
 
 TEST(discovery_lifecycle_manager, reboot_happens_once)
 {
   enter_publishing();
   end_publish_run(ha_discovery_state_complete);
-  esphome_hal_double_set_millis(DiscoveryLifecycleManager::kRebootDelayMs);
+  echo_reboot_barrier();
 
   lifecycle_.loop();
   lifecycle_.loop();
@@ -1006,8 +1121,7 @@ TEST(discovery_lifecycle_manager, publishing_phase_times_out_and_retries_next_bo
   CHECK_EQUAL(ha_discovery_state_idle, manager_.state);
   CHECK(!lifecycle_.initial_publish_done());
 
-  esphome_hal_double_set_millis(DiscoveryLifecycleManager::kPhaseTimeoutMs
-                                + DiscoveryLifecycleManager::kRebootDelayMs);
+  echo_reboot_barrier();
   lifecycle_.loop();
   CHECK_EQUAL(1, hooks_.reboot_calls);
   CHECK_EQUAL(DiscoveryLifecycleManager::kPhaseIdle, lifecycle_.phase());
@@ -1067,7 +1181,7 @@ TEST(discovery_lifecycle_manager, cleanup_path_publishes_and_reboots)
   CHECK_EQUAL(DiscoveryLifecycleManager::kPhasePublishing, lifecycle_.phase());
 
   end_publish_run(ha_discovery_state_complete);
-  esphome_hal_double_set_millis(DiscoveryLifecycleManager::kRebootDelayMs);
+  echo_reboot_barrier();
   lifecycle_.loop();
 
   CHECK_EQUAL(1, hooks_.save_calls);
@@ -1372,7 +1486,7 @@ TEST(discovery_lifecycle_manager, a_torn_down_refresh_republishes_on_the_next_bo
   CHECK_EQUAL(DiscoveryLifecycleManager::kPhasePublishing, lifecycle_.phase());
 
   end_publish_run(ha_discovery_state_failed);
-  esphome_hal_double_set_millis(DiscoveryLifecycleManager::kRebootDelayMs);
+  echo_reboot_barrier();
   lifecycle_.loop();
   CHECK_EQUAL(1, hooks_.reboot_calls);
   CHECK_EQUAL(DiscoveryLifecycleManager::kPhaseIdle, lifecycle_.phase());
@@ -1539,7 +1653,7 @@ TEST(discovery_lifecycle_manager, three_refused_runs_end_in_a_hold)
     manager_.cleanup.state = ha_cleanup_state_done;
     lifecycle_.loop();
     CHECK_EQUAL(DiscoveryLifecycleManager::kPhaseRebootPending, lifecycle_.phase());
-    esphome_hal_double_set_millis(attempt * (int) DiscoveryLifecycleManager::kRebootDelayMs);
+    echo_reboot_barrier();
     lifecycle_.loop();
     CHECK_EQUAL(attempt, hooks_.reboot_calls);
     CHECK_EQUAL(attempt, (int) hooks_.abort_count);
@@ -1610,7 +1724,7 @@ TEST(discovery_lifecycle_manager, three_refused_initial_runs_end_in_a_hold)
     CHECK_EQUAL(DiscoveryLifecycleManager::kPhaseQueuedInitial, lifecycle_.phase());
     lifecycle_.loop();
     CHECK_EQUAL(DiscoveryLifecycleManager::kPhaseRebootPending, lifecycle_.phase());
-    esphome_hal_double_set_millis(attempt * (int) DiscoveryLifecycleManager::kRebootDelayMs);
+    echo_reboot_barrier();
     lifecycle_.loop();
     CHECK_EQUAL(attempt, hooks_.reboot_calls);
     CHECK_EQUAL(attempt, (int) hooks_.abort_count);
