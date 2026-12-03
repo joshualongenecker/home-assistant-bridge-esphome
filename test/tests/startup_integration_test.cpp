@@ -1811,6 +1811,14 @@ TEST(startup_integration, full_lifecycle_poll_mode_reaches_running_and_publishes
   bridge->set_generate_device_config(true);
   bridge->setup();
 
+  int discovery_publishes = 0;
+  auto *mqtt = mqtt_double;
+  mqtt_double->on_publish_ = [&discovery_publishes, mqtt]() {
+    if (mqtt->last_published_topic_.rfind("homeassistant/", 0) == 0) {
+      discovery_publishes++;
+    }
+  };
+
   int i = drive_past_broadcast(bridge, mock_uart);
   CHECK(mock_uart->write_count > 0);  // autodiscovery broadcast went out
   queue_broadcast_response(mock_uart, 0x03);
@@ -1832,10 +1840,13 @@ TEST(startup_integration, full_lifecycle_poll_mode_reaches_running_and_publishes
   CHECK(write_subscribed);
 
   // Steady state latched: the lifecycle manager ran the initial HA
-  // discovery publish (the only publishes here — the ERD cache publisher's
-  // task never runs under the harness and nothing writes).
-  CHECK(mqtt_double->publish_calls_ > 0);
-  CHECK(mqtt_double->last_published_topic_.find("homeassistant/") != std::string::npos);
+  // discovery publish (the ERD cache publisher's task never runs under the
+  // harness and nothing writes). After it, the lifecycle waits to reboot until
+  // MQTT has drained, so the last publish is its reboot barrier.
+  mqtt_double->on_publish_ = nullptr;
+  CHECK(discovery_publishes > 0);
+  STRCMP_EQUAL("geappliances/test-device/bridge/reboot_barrier",
+               mqtt_double->last_published_topic_.c_str());
 
   // The poll bridge is alive: uart writes keep growing in the tail.
   int writes_mid = mock_uart->write_count;
