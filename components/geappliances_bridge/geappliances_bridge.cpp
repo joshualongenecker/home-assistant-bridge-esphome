@@ -218,7 +218,10 @@ void GeappliancesBridge::loop() {
 
 void GeappliancesBridge::update_publisher_state_()
 {
-  bool ha_discovery_active = ha_discovery_manager_is_processing(&this->ha_discovery_manager_);
+  const DiscoveryLifecycleManager::Phase discovery_phase = this->discovery_lifecycle_manager_.phase();
+  bool ha_discovery_active = ha_discovery_manager_is_processing(&this->ha_discovery_manager_) ||
+                             discovery_phase == DiscoveryLifecycleManager::kPhasePublishing ||
+                             discovery_phase == DiscoveryLifecycleManager::kPhaseRebootPending;
 
   if (ha_discovery_active) {
     if (this->erd_cache_publisher_.cache != nullptr) {

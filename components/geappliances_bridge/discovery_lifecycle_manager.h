@@ -85,7 +85,9 @@ class DiscoveryLifecycleManager {
 
   static constexpr uint32_t kRecordVersion = 5;
 
-  static constexpr uint32_t kRebootDelayMs = 5000;
+  static constexpr uint32_t kRebootDrainTimeoutMs = 60000;
+  static constexpr uint32_t kRebootBarrierRetryMs = 2000;
+  static constexpr const char* kRebootBarrierTopicFormat = "geappliances/%s/bridge/reboot_barrier";
 
   // Upper bound on how long Cleaning or Publishing may go WITHOUT progress:
   // Cleaning measures from the last topic removed, Publishing from the last
@@ -133,7 +135,7 @@ class DiscoveryLifecycleManager {
   //   Publishing --run failed--> RebootPending (budget left) / Idle (spent)
   //   Publishing --kPhaseTimeoutMs with no successful publish--> same as a failed run
   //   Publishing --run complete--> RebootPending
-  //   RebootPending --kRebootDelayMs elapsed--> Idle
+  //   RebootPending --barrier echoed (MQTT drained) or kRebootDrainTimeoutMs--> Idle
   enum Phase : uint8_t {
     kPhaseIdle,
     kPhaseQueuedInitial,
@@ -201,6 +203,10 @@ class DiscoveryLifecycleManager {
   void begin_publish_();
   void finish_publish_();
   void abort_publish_run_();
+  void arm_reboot_();
+  void run_reboot_pending_();
+  void reboot_now_(const char* why);
+  static void on_reboot_barrier_(const char* topic, const char* payload, size_t payload_len, void* arg);
 
   ha_discovery_manager_t* ha_discovery_manager_{nullptr};
   DeviceIdentityManager* device_identity_manager_{nullptr};
@@ -223,6 +229,11 @@ class DiscoveryLifecycleManager {
   Trigger trigger_{kTriggerNone};
   bool initial_publish_done_{false};
   uint32_t reboot_start_ms_{0};
+  char reboot_barrier_topic_[128]{};
+  bool reboot_barrier_subscribed_{false};
+  uint32_t reboot_barrier_seq_{0};
+  uint32_t reboot_barrier_sent_ms_{0};
+  std::atomic<bool> reboot_barrier_echoed_{false};
   uint32_t phase_start_ms_{0};
   uint32_t progress_ms_{0};
   uint32_t progress_snapshot_{0};

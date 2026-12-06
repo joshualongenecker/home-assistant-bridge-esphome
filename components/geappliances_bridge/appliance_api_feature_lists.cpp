@@ -2336,6 +2336,9 @@ const tiny_erd_t appliance_api_cooking_v3_enhanced_sabbath_override_settings_erd
   0x5035,
   0x5036,
   0x5037,
+  0x5038,
+  0x5039,
+  0x503a,
 };
 
 const tiny_erd_t appliance_api_window_ac_v1_foundation_erds[] = {
@@ -6068,7 +6071,7 @@ const appliance_feature_api_descriptor_t appliance_feature_api_descriptors[] = {
   {0x0007, 3, 0x00000002, "Cooking / Enhanced Sabbath Manual Mode", appliance_api_cooking_v3_enhanced_sabbath_manual_mode_erds, 5},
   {0x0007, 3, 0x00000004, "Cooking / Upper Local Available Cook Modes", appliance_api_cooking_v3_upper_local_available_cook_modes_erds, 1},
   {0x0007, 3, 0x00000008, "Cooking / Lower Local Available Cook Modes", appliance_api_cooking_v3_lower_local_available_cook_modes_erds, 1},
-  {0x0007, 3, 0x00000010, "Cooking / Enhanced Sabbath Override Settings", appliance_api_cooking_v3_enhanced_sabbath_override_settings_erds, 4},
+  {0x0007, 3, 0x00000010, "Cooking / Enhanced Sabbath Override Settings", appliance_api_cooking_v3_enhanced_sabbath_override_settings_erds, 7},
   {0x000a, 1, 0x00000001, "Window AC / Foundation", appliance_api_window_ac_v1_foundation_erds, 10},
   {0x000a, 1, 0x00000002, "Window AC / Demand Response", appliance_api_window_ac_v1_demand_response_erds, 2},
   {0x000a, 1, 0x00000004, "Window AC / Energy Reporting", appliance_api_window_ac_v1_energy_reporting_erds, 4},
