@@ -53,3 +53,6 @@ ADR. Protocol and wire facts belong in `docs/reference/`.
 |[0018](./0018-esphome-layer-is-a-thin-seam.md)|C structs and vtables carry the data path, ESPHome's MQTT client is reached through one adapter, diagnostic entities need codegen wrappers, and libraries are pinned by SHA.|accepted|
 |[0019](./0019-silent-board-keeps-its-entities.md)|Discovery takes its board set from the configuration, not the cache, so a board that is silent at one boot keeps its Home Assistant entities.|accepted|
 |[0020](./0020-generated-files-are-generated.md)|Generated sources are produced by two scripts, CI diffs them against the generators, and the check itself mutates the working tree.|accepted|
+|[0021](./0021-no-dynamic-collections.md)|The data path uses fixed-capacity arrays, never heap-allocating containers.|accepted|
+|[0022](./0022-task-watchdog-avoidance.md)|Long-running work is split across timer ticks so the Task Watchdog never fires.|accepted|
+|[0023](./0023-event-driven-architecture.md)|Components are wired through a pub-sub event system, not direct function pointers.|accepted|
