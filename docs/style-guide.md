@@ -15,8 +15,6 @@ docs/
 ├── spec/                      # One file per module (detailed specifications)
 │   └── spec-template.md       # Template for new specs
 ├── guides/
-│   ├── quickstart.md          # Get up and running in 5 minutes
-│   ├── deployment.md          # Configuration per appliance type
 │   ├── troubleshooting.md     # Common issues and diagnostic flow
 │   ├── development.md         # Build, test, debug workflow
 │   └── pipeline.md            # HA discovery pipeline end-to-end

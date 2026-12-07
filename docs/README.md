@@ -4,8 +4,6 @@
 
 | Document | Description |
 |---|---|
-| [Quickstart](./guides/quickstart.md) | Get up and running in 5 minutes |
-| [Deployment Guide](./guides/deployment.md) | Configuration per appliance type |
 | [Root README](../README.md) | Project overview and YAML configuration |
 
 ## Architecture
@@ -77,8 +75,6 @@ Detailed behavioral contracts for each module. Each spec covers purpose, interfa
 
 | Guide | Description |
 |---|---|
-| [Quickstart](./guides/quickstart.md) | Get up and running in 5 minutes |
-| [Deployment](./guides/deployment.md) | Configuration per appliance type |
 | [Troubleshooting](./guides/troubleshooting.md) | Common issues and diagnostic flow |
 | [Development](./guides/development.md) | Build, test, debug workflow |
 | [Pipeline](./guides/pipeline.md) | HA discovery pipeline end-to-end |

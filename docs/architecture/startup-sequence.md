@@ -7,6 +7,8 @@ operation. Each phase runs to completion before the next begins. The HSM uses
 delegating all phase-specific work to managers while enforcing ordering and
 timeout guards.
 
+See [ADR-0007](../adr/0007-startup-is-an-explicit-hsm.md).
+
 ## Sequence Diagram
 
 ```mermaid
