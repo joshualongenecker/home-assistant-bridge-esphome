@@ -74,6 +74,11 @@ class GeappliancesBridge : public Component, public IBridgeServices {
   bool teardown() override;
   ~GeappliancesBridge() override;
 
+  // The connected appliance's model and serial number (ERDs 0x0001/0x0002), empty until
+  // the bridge has read them. For template entities on the adapter (e.g. a status dashboard).
+  const char* appliance_model_number() const { return this->device_identity_manager_.get_model_number(); }
+  const char* appliance_serial_number() const { return this->device_identity_manager_.get_serial_number(); }
+
   void set_gea3_uart(uart::UARTComponent *uart) { this->uart_ = uart; }
   void set_gea2_uart(uart::UARTComponent *uart) { this->gea2_uart_ = uart; }
   void set_client_address(uint8_t address) { this->client_address_ = address; }
