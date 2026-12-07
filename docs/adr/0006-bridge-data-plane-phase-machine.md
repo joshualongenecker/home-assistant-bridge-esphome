@@ -44,8 +44,10 @@ cache object and its publisher, and the HA discovery state, so the MQTT topics a
 device stay the same and the device does not reboot.
 
 **The publisher pause machine (`PublisherPausePhase`) is separate from the data plane.**
-Paused while `ha_discovery_manager_is_processing()`, resumed afterwards, with `kResuming`
-tracking the post-resume drain so "Device is in steady state" logs exactly once.
+Paused while `ha_discovery_manager_is_processing()` holds or the lifecycle is in
+`kPhasePublishing`/`kPhaseRebootPending` (so nothing refills the queue behind the reboot
+barrier), resumed afterwards, with `kResuming` tracking the post-resume drain so "Device is
+in steady state" logs exactly once.
 `update_publisher_state_()` reads `first_round_done()` *before* its own `signal_work()`: the
 background task sets that flag during its drain, and the read wants the value from before the
 give that can wake it again. Pacing may defer a wake; it can never advance one past that read.

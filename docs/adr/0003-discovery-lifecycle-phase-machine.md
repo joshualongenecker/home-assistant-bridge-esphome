@@ -1,7 +1,7 @@
 # ADR-0003: Discovery runs are driven by one phase machine, with host effects behind hooks
 
 Status: accepted (2026-11-27)
-Related: issue #203, issue #205, issue #209, ADR-0002, ADR-0004
+Related: issue #203, issue #205, issue #209, PR #223, PR #224, ADR-0002, ADR-0004
 
 ## Context
 
@@ -53,8 +53,10 @@ an OTA version change, or a pending-marker retrigger without new states.
   automatic initial publish honours the switch.
 - **The availability topic is refreshed before the discovery-data hash is
   computed**, so a `topic_prefix` or node-name change triggers a republish.
-- **A successful publish waits a grace period before rebooting**, so the last
-  discovery packets leave through MQTT.
+- **A successful publish waits for the MQTT drain before rebooting**, so the last
+  discovery packets leave through MQTT: instead of a fixed grace period, the
+  reboot publishes a barrier message to a topic the bridge subscribes to and
+  reboots when the broker echoes it back, bounded by `kRebootDrainTimeoutMs`.
 
 ## Consequences
 
@@ -74,7 +76,8 @@ an OTA version change, or a pending-marker retrigger without new states.
 - `discovery_lifecycle_manager.h` / `.cpp` — `Phase`, `TriggerReason`,
   `trigger_discovery_refresh()`, `begin_cleanup_()`, `begin_publish_()`,
   `finish_publish_()`, `abort_publish_run_()`, `check_discovery_changes()`,
-  `DiscoveryHooks`.
+  `arm_reboot_()`, `run_reboot_pending_()`, `reboot_now_()`,
+  `on_reboot_barrier_()`, `DiscoveryHooks`.
 - `geappliances_bridge.cpp` — `loop()` delegation, ownership of
   `ha_discovery_manager_`.
 - `test/tests/discovery_lifecycle_manager_test.cpp`,
