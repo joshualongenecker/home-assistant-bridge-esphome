@@ -6,8 +6,13 @@ existing comments are removed incrementally instead of in one big sweep.
 
 ## Scope
 
-In scope: git-tracked sources under `components/geappliances_bridge/`, `test/`,
-`scripts/`, and the `Makefile`.
+In scope: every git-tracked C/C++ (`.c`, `.cpp`, `.h`, `.hpp`), Python (`.py`)
+and shell (`.sh`) file, and the `Makefile`; in practice
+`components/geappliances_bridge/`, `test/` and `scripts/`.
+
+Full-line and end-of-line comments both count. In shell scripts and the
+`Makefile` a `#` starts a comment only at the start of a line or after
+whitespace, and outside quotes, so `$#` and `${#arr[@]}` are code.
 
 Exempt, and never counted:
 
