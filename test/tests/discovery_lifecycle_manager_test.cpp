@@ -178,10 +178,8 @@ void hook_availability(void* context, ha_discovery_manager_t*) {
   static_cast<HookRecorder*>(context)->availability_calls++;
 }
 
-/* Forces the cleanup topic-queue allocation to fail, to drive the refusal
- * path in begin_cleanup_(). */
 void *alloc_fails(size_t) { return nullptr; }
-}  // namespace
+}
 
 TEST_GROUP(discovery_lifecycle_manager)
 {
@@ -252,8 +250,6 @@ TEST_GROUP(discovery_lifecycle_manager)
       .andReturnValue(true);
   }
 
-  /* Both discovery-affecting config flags are on; tests that need other
-   * values re-init with them. */
   void init_lifecycle(bool generate_device_config = true,
                       DeviceIdentityManager* identity = nullptr)
   {
@@ -321,16 +317,14 @@ TEST_GROUP(discovery_lifecycle_manager)
       if (hooks_.save_calls > 0) hooks_.stored = hooks_.saved;
       return false;
     }
-    lifecycle_.loop();  // begins the cleanup
+    lifecycle_.loop();
     manager_.cleanup.state = ha_cleanup_state_done;
-    lifecycle_.loop();  // on to publishing
+    lifecycle_.loop();
     end_publish_run(ha_discovery_state_complete);
     hooks_.stored = hooks_.saved;
     return true;
   }
 
-  /* RebootPending's first iteration subscribes and publishes the barrier; the
-   * broker's echo of it is what lets the next iteration reboot. */
   void echo_reboot_barrier()
   {
     lifecycle_.loop();
@@ -886,7 +880,6 @@ TEST(discovery_lifecycle_manager, reboot_waits_for_the_mqtt_barrier_and_feeds_th
   end_publish_run(ha_discovery_state_complete);
   CHECK_EQUAL(DiscoveryLifecycleManager::kPhaseRebootPending, lifecycle_.phase());
 
-  /* First iteration: subscribe to the barrier topic and publish a barrier. */
   lifecycle_.loop();
   CHECK_EQUAL(1, (int) mqtt_double_.subscribed_topics_.size());
   STRCMP_EQUAL(barrier_topic().c_str(), mqtt_double_.subscribed_topics_.back().c_str());
@@ -894,15 +887,12 @@ TEST(discovery_lifecycle_manager, reboot_waits_for_the_mqtt_barrier_and_feeds_th
   CHECK_FALSE(mqtt_double_.last_published_retain_);
   const std::string barrier = mqtt_double_.last_published_payload_;
 
-  /* Until the barrier comes back the device stays up, however long it takes
-   * short of the drain timeout, and every iteration feeds the watchdog. */
   esphome_hal_double_set_millis(10000 + DiscoveryLifecycleManager::kRebootDrainTimeoutMs - 1);
   lifecycle_.loop();
   CHECK_EQUAL(0, hooks_.reboot_calls);
   CHECK_EQUAL(2, hooks_.watchdog_calls);
   CHECK_EQUAL(DiscoveryLifecycleManager::kPhaseRebootPending, lifecycle_.phase());
 
-  /* The broker delivers it back: everything queued before it has been sent. */
   mqtt_double_.simulate_message(barrier_topic(), barrier);
   lifecycle_.loop();
   CHECK_EQUAL(1, hooks_.reboot_calls);
@@ -916,8 +906,6 @@ TEST(discovery_lifecycle_manager, reboot_republishes_a_barrier_that_did_not_come
   enter_publishing();
   end_publish_run(ha_discovery_state_complete);
 
-  /* A barrier dropped by a full queue, or sent before the subscription took
-   * effect, never comes back: it is republished every kRebootBarrierRetryMs. */
   mqtt_double_.publish_should_fail_ = true;
   lifecycle_.loop();
   const int after_first = mqtt_double_.publish_calls_;
@@ -943,8 +931,6 @@ TEST(discovery_lifecycle_manager, a_barrier_from_another_reboot_does_not_count)
   end_publish_run(ha_discovery_state_complete);
   lifecycle_.loop();
 
-  /* A stale barrier (another boot's, or a retained one) proves nothing about
-   * this reboot's queue. */
   mqtt_double_.simulate_message(barrier_topic(), "1234:1");
   mqtt_double_.simulate_message(barrier_topic(), "garbage");
   lifecycle_.loop();
@@ -957,7 +943,6 @@ TEST(discovery_lifecycle_manager, reboot_waits_for_mqtt_to_reconnect_before_the_
   enter_publishing();
   end_publish_run(ha_discovery_state_complete);
 
-  /* Nothing can be sent while MQTT is down: no subscription, no barrier. */
   mqtt_double_.connected_ = false;
   const int publishes = mqtt_double_.publish_calls_;
   lifecycle_.loop();
@@ -982,8 +967,6 @@ TEST(discovery_lifecycle_manager, reboot_goes_ahead_when_mqtt_never_drains)
   lifecycle_.loop();
   CHECK_EQUAL(0, hooks_.reboot_calls);
 
-  /* MQTT down or the broker gone: the drain timeout bounds the wait and the
-   * device reboots as it did before the barrier. */
   esphome_hal_double_set_millis(10000 + DiscoveryLifecycleManager::kRebootDrainTimeoutMs);
   lifecycle_.loop();
   CHECK_EQUAL(1, hooks_.reboot_calls);
@@ -1040,10 +1023,7 @@ TEST(discovery_lifecycle_manager, cleaning_phase_times_out_and_can_be_retried)
 
   CHECK_EQUAL(DiscoveryLifecycleManager::kPhaseIdle, lifecycle_.phase());
   CHECK_EQUAL(DiscoveryLifecycleManager::kTriggerNone, lifecycle_.trigger());
-  /* destroy() memsets the cleanup struct back to idle. */
   CHECK_EQUAL(ha_cleanup_state_idle, manager_.cleanup.state);
-  /* No publish ran, so nothing is recorded and the firmware is not
-   * confirmed: confirmation belongs to the publish outcome. */
   CHECK_EQUAL(0, hooks_.save_calls);
   CHECK_EQUAL(0, hooks_.confirm_calls);
   CHECK(!lifecycle_.initial_publish_done());
@@ -1285,9 +1265,9 @@ TEST(discovery_lifecycle_manager, discovery_refresh_resets_the_republish_count)
   lifecycle_.check_discovery_changes(identity_.get_device_id());
   CHECK_EQUAL(DiscoveryLifecycleManager::kPhaseQueuedCleanup, lifecycle_.phase());
 
-  lifecycle_.loop();  // begins the cleanup
+  lifecycle_.loop();
   manager_.cleanup.state = ha_cleanup_state_done;
-  lifecycle_.loop();  // on to publishing
+  lifecycle_.loop();
   end_publish_run(ha_discovery_state_failed);
   CHECK_EQUAL(0, hooks_.save_calls);
   CHECK_EQUAL(DiscoveryLifecycleManager::kPhaseIdle, lifecycle_.phase());
@@ -1643,7 +1623,7 @@ TEST(discovery_lifecycle_manager, three_refused_runs_end_in_a_hold)
   hooks_.stored = matching_record();
   hooks_.has_stored = true;
   hooks_.largest_block = ha_discovery_manager_run_allocation_size() - 1;
-  hooks_.publish_pending = true;  // the #203 state: a teardown already happened
+  hooks_.publish_pending = true;
 
   for (int attempt = 1;
        attempt <= (int) DiscoveryLifecycleManager::kMaxAbortReboots; ++attempt) {

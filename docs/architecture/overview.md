@@ -123,6 +123,8 @@ array; ERD sets use sorted arrays with binary search; the custom ERD list caps a
 128 entries; the polling list uses a fixed buffer. This eliminates heap fragmentation
 risk and makes memory usage predictable.
 
+See [ADR-0021](../adr/0021-no-dynamic-collections.md).
+
 ### Static arena data storage
 
 All ERD data is stored in a 4 KB static arena (bump allocator) within the
@@ -131,6 +133,8 @@ size into the arena. At registration, a new entry claims a contiguous slice
 via a bump pointer. Subsequent updates are in-place `memcpy` — no alloc or
 free. This keeps all ERD data entirely off the heap with a single allocation
 strategy.
+
+See [ADR-0004](../adr/0004-erd-cache-fixed-arena.md).
 
 ### Embedded discovery data
 
@@ -145,6 +149,8 @@ at runtime. Discovery runs only on discovery changes (data hash, device ID, conf
 when the Discovery Refresh button is pressed — normal boots skip it, as topics
 are retained by the MQTT broker.
 
+See [ADR-0020](../adr/0020-generated-files-are-generated.md) and [ADR-0009](../adr/0009-discovery-run-gated-on-largest-block.md).
+
 ### Task Watchdog avoidance
 
 Long-running operations are split across multiple timer ticks to avoid triggering
@@ -154,6 +160,8 @@ callbacks for appliance-specific ERDs (0x0093–0x0097, 0x0109–0x010D). The po
 bridge budgets MQTT operations per loop tick. The main loop feeds the watchdog
 after the protocol stack tight loop and after the HSM run_loop signal via
 `esp_task_wdt_reset()`.
+
+See [ADR-0022](../adr/0022-task-watchdog-avoidance.md).
 
 ### C/C++ split by layer
 
@@ -165,6 +173,8 @@ ESPHome integration layer uses C++ adapter classes that implement these C
 interfaces, bridging ESPHome APIs to the data path. The `IBridgeServices`
 abstract class decouples the startup HSM from the concrete `GeappliancesBridge`.
 
+See [ADR-0018](../adr/0018-esphome-layer-is-a-thin-seam.md).
+
 ### Event-driven architecture
 
 Components are wired together via a lightweight pub-sub event system
@@ -174,6 +184,8 @@ publishes activity events (`read_completed`, `read_failed`,
 that route data to the appropriate manager. The GEA2-to-GEA3 adapter normalizes
 GEA2 events into the same GEA3 activity interface, so the bridge's event
 handlers are protocol-agnostic.
+
+See [ADR-0023](../adr/0023-event-driven-architecture.md).
 
 ### Bridge mode selection
 
@@ -185,6 +197,8 @@ within a 2-second quiet period, or (b) three consecutive subscription request
 failures (`subscribe_failure_count >= 3`).
 The fallback tears down the subscription bridge and re-initializes a polling
 bridge as a replacement.
+
+See the [bridge mode spec](../spec/bridge_mode.md).
 
 ### Shared ERD cache
 
@@ -200,6 +214,8 @@ publications and custom-ERD polling results coexist in the same cache; later
 writes overwrite earlier values by ERD ID. The publisher drains the cache via
 a round-robin index, ensuring fair distribution across all ERDs.
 
+See [ADR-0004](../adr/0004-erd-cache-fixed-arena.md) and [ADR-0005](../adr/0005-erd-publisher-pinned-task.md).
+
 ### Round-robin publishing with background task
 
 Publishing runs in a dedicated FreeRTOS background task created with
@@ -214,6 +230,8 @@ stack overflow. On MQTT disconnect the publisher pauses; on
 reconnect after more than 60 seconds it forces a full republish of all cached
 ERDs to handle broker restarts that lose their retained store.
 
+See [ADR-0005](../adr/0005-erd-publisher-pinned-task.md) and [ADR-0010](../adr/0010-publisher-drain-policy.md).
+
 ### GEA2 tick-counter time source
 
 The GEA2 interface requires millisecond-accurate timers, but ESPHome's `loop()`
@@ -223,6 +241,8 @@ counter once per real millisecond inside the GEA2 tight loop (100 ms wall-clock,
 `msec_interrupt` event for each. This keeps GEA2 timers advancing by at most
 1 ms per event regardless of the framework's loop cadence.
 
+See the [GEA2 adapter spec](../spec/gea2_erd_client_adapter.md).
+
 ### Write bridge gating
 
 The write bridge gates all ERD write requests on whether the appliance host
@@ -230,6 +250,8 @@ address has been resolved from discovery. If the host address is still the
 broadcast address (`0xFF`), writes are rejected with a "not supported" error.
 The write bridge uses a two-state HSM (ready/writing) with request-id tracking
 to handle out-of-order completions and stale responses.
+
+See the [write bridge spec](../spec/erd_write_bridge.md).
 
 ## Detailed Documentation
 

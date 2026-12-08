@@ -49,6 +49,8 @@ graph LR
    pauses on MQTT disconnect.
 5. **Home Assistant** receives the MQTT messages via the ESPHome integration.
 
+See [ADR-0004](../adr/0004-erd-cache-fixed-arena.md) and [ADR-0005](../adr/0005-erd-publisher-pinned-task.md).
+
 ## Write Path (Home Assistant → Appliance)
 
 The write path carries user commands from Home Assistant back to the appliance
@@ -92,6 +94,8 @@ graph LR
 4. The **Protocol Stack** packages the write into a GEA3/GEA2 message and
    transmits it over UART to the appliance.
 
+See [ADR-0015](../adr/0015-write-path-is-single-flight.md).
+
 
 ## Discovery Path (Discovery Changes / Discovery Refresh → Home Assistant)
 
@@ -134,6 +138,8 @@ Firmware update → steady state → detect discovery hash/device_id change
   → mark boot successful (clear safe mode counter, cancel OTA rollback)
   → wait 5 s → safe_reboot()
 ```
+
+See [ADR-0014](../adr/0014-discovery-record-layout-is-versioned-and-pinned.md).
 
 ### Discovery Refresh Flow
 
@@ -201,6 +207,8 @@ graph LR
 6. **Home Assistant** receives the discovery messages and auto-registers the
    entities.
 
+See [ADR-0020](../adr/0020-generated-files-are-generated.md) and [ADR-0009](../adr/0009-discovery-run-gated-on-largest-block.md).
+
 ### Discovery State Machine
 
 The discovery manager transitions through states:
@@ -215,6 +223,8 @@ IDLE → BUILDING → DISCOVERING → COMPLETE / FAILED
   publishes one entity per call to keep loop times low.
 - **COMPLETE**: all categories and chunks processed.
 - **FAILED**: decompression or parsing error.
+
+See [ADR-0003](../adr/0003-discovery-lifecycle-phase-machine.md).
 
 ## Cross-References
 
