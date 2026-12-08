@@ -81,12 +81,10 @@ DIRECTIVE = re.compile(
       | pragma:\s*no\s*cover
       | ruff:\s*noqa
       | mypy:\s*ignore
-      | coding[:=]
+      | (?:-\*-\s*)?(?:en)?coding[:=]\s*[\w.-]+\s*(?:-\*-\s*)?$
       | go:\s*(?:build|generate|embed|sum)
       | spdx-?license-?identifier
-      | static\s+analysis
       | coverity\[[^\]]*\]
-      | NOLINT\(
     )""",
     re.IGNORECASE | re.VERBOSE,
 )
@@ -219,10 +217,6 @@ def lang_of(path):
     return "sh"
 
 
-def _lines_of(text, start, end):
-    return text.count("\n") + 1
-
-
 class Comment:
     __slots__ = ("file", "start", "end", "text", "kind", "category", "why")
 
@@ -254,7 +248,7 @@ def extract_cpp(text):
             while i < n and text[i] != q:
                 if text[i] == "\\":
                     i += 1
-                elif text[i] == "\n":
+                if i < n and text[i] == "\n":
                     line += 1
                 i += 1
             i += 1
@@ -280,21 +274,28 @@ def extract_cpp(text):
     return out
 
 
-def extract_hash(text, only_full_line):
+def _hash_starts_comment(line, i):
+    return i == 0 or line[i - 1] in " \t"
+
+
+def _hash_comment_start(line):
+    scan = _strip_strings(line)
+    i = scan.find("#")
+    while i != -1:
+        if _hash_starts_comment(scan, i):
+            return i
+        i = scan.find("#", i + 1)
+    return -1
+
+
+def extract_hash(text):
     out = []
     for idx, raw in enumerate(text.split("\n"), 1):
-        stripped = raw.lstrip()
-        if not stripped.startswith("#"):
+        if idx == 1 and raw.lstrip().startswith("#!"):
             continue
-        if idx == 1 and (stripped.startswith("#!") or stripped.startswith("#!")):
-            continue
-        if only_full_line:
-            out.append((idx, idx, raw[raw.index("#"):].rstrip()))
-        else:
-            # strip string literals before looking for a trailing '#'
-            cut = _strip_strings(raw).find("#")
-            if cut != -1:
-                out.append((idx, idx, raw[cut:].rstrip()))
+        cut = _hash_comment_start(raw)
+        if cut != -1:
+            out.append((idx, idx, raw[cut:].rstrip()))
     return out
 
 
@@ -354,7 +355,7 @@ def extract(path, text):
     elif lang == "py":
         raw = extract_py(text)
     else:
-        raw = [(a, b, t, "line") for a, b, t in extract_hash(text, False)]
+        raw = [(a, b, t, "line") for a, b, t in extract_hash(text)]
     lines = text.split("\n")
     comments = []
     for a, b, t, kind in raw:
@@ -706,7 +707,7 @@ def _py_spans(text, triple=True):
                         j += 1
                     j += 1
                 i = j + 1
-            elif c == "#":
+            elif c == "#" and (triple or _hash_starts_comment(line, i)):
                 if off == 0 and line.startswith("#!"):
                     break
                 comments.append((off + i, off + len(line)))
@@ -910,13 +911,21 @@ def cmd_delete(args):
     removed = 0
     files_changed = 0
     lines_before = lines_after = 0
+    stale_files = 0
     for f, sel in sorted(by_file.items()):
         text = open(f, encoding="utf-8").read()
         lang = lang_of(f)
         starts = _line_starts(text)
-        targets = {a for a, _b, _t in sel}
+        expected = {a: t.rstrip() for a, _b, t in sel}
         drop = [(s, e) for (s, e) in _comment_offsets(text, lang)
-                if _line_of(s, starts) in targets]
+                if text[s:e].rstrip() == expected.get(_line_of(s, starts))]
+        found = {_line_of(s, starts) for s, _e in drop}
+        missing = sorted(set(expected) - found)
+        if missing:
+            print(f"STALE {f}: audited comment not found at line(s) {missing[:10]}; "
+                  f"file left untouched, re-run audit", file=sys.stderr)
+            stale_files += 1
+            continue
         reduced = _remove_comments(text, drop)
         new = _collapse_blanks(reduced, _string_line_mask(reduced, lang))
         removed += len(drop)
@@ -928,7 +937,7 @@ def cmd_delete(args):
             files_changed += 1
     print(f"deleted {removed} comments ({lines_before - lines_after} lines shed) "
           f"in {files_changed} files")
-    return 0
+    return 1 if stale_files else 0
 
 
 def cmd_merge(args):
@@ -1054,11 +1063,67 @@ def cmd_verify(args):
 
 
 def _code_only(path, text):
+    """Code lines with comments blanked, for comparing two revisions.
+
+    Whitespace runs outside string literals are collapsed, since removing an
+    inline comment changes the spacing around it. Python indentation, string
+    contents and the lines inside multi-line literals are kept exactly.
+    """
     lang = lang_of(path)
-    blanked = _blank_cpp(text) if lang == "cpp" else _blank_hash(text, lang_of(path))
-    # Whitespace runs are collapsed: deleting an inline comment (a `/*self*/`
-    # parameter name, say) necessarily changes the spacing around it.
-    return [" ".join(l.split()) for l in blanked.split("\n") if l.strip()]
+    blanked = _blank_cpp(text) if lang == "cpp" else _blank_hash(text, lang)
+    interior = _string_interior_lines(blanked, lang)
+    out = []
+    for idx, line in enumerate(blanked.split("\n")):
+        if idx in interior:
+            out.append(line)
+            continue
+        if not line.strip():
+            continue
+        lead = line[:len(line) - len(line.lstrip())] if lang == "py" else ""
+        out.append(lead + _squash_outside_quotes(line))
+    return out
+
+
+def _string_interior_lines(text, lang):
+    if lang == "cpp":
+        spans = _cpp_spans(text)
+    elif lang == "py":
+        spans = _py_spans(text)[1]
+    else:
+        return set()
+    starts = _line_starts(text)
+    interior = set()
+    for s, e in spans:
+        interior.update(range(_line_of(s, starts), _line_of(e - 1, starts)))
+    return interior
+
+
+def _squash_outside_quotes(line):
+    out = []
+    i, n, q = 0, len(line), None
+    while i < n:
+        c = line[i]
+        if q:
+            out.append(c)
+            if c == "\\" and i + 1 < n:
+                out.append(line[i + 1])
+                i += 2
+                continue
+            if c == q:
+                q = None
+            i += 1
+        elif c in "\"'":
+            q = c
+            out.append(c)
+            i += 1
+        elif c.isspace():
+            while i < n and line[i].isspace():
+                i += 1
+            out.append(" ")
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out).strip()
 
 
 def _blank_cpp(text):
@@ -1150,7 +1215,7 @@ def _blank_hash(text, lang):
                     buf.append(scan[i])
                     i += 1
                 continue
-            if c == "#":
+            if c == "#" and (lang == "py" or _hash_starts_comment(scan, i)):
                 if idx == 0 and line.startswith("#!") and lang == "py":
                     buf.append(scan[i:])
                     i = n

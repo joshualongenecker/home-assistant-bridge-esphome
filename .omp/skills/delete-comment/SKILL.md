@@ -86,7 +86,10 @@ decision_record without `adr`, or an excuse without `issue`.
 `delete` resolves audit line numbers against the file as it is on disk, so the
 moment one comment is removed every later line number in that file is stale.
 **Run `delete` once per audit, with everything you intend to remove in that one
-run.** A second pass over the same audit deletes the wrong lines.
+run.** `delete` checks each audited comment's text against the line it now
+names; when they differ (a second pass, or a file edited since the audit) it
+reports `STALE <file>`, leaves that file untouched and exits 1. Re-run `audit`
+and rebuild the id list rather than editing line numbers by hand.
 
 Build one id list, then delete with it:
 
