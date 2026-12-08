@@ -148,3 +148,63 @@ def test_cpp_string_mask_marks_raw_string_lines():
     mask = cp._string_line_mask(text, "cpp")
     assert mask[0] and mask[1] and mask[2]
     assert not cp._string_line_mask("int x;  // c\n", "cpp")[0]
+
+
+def test_code_only_sees_python_indentation_changes():
+    before = "if x:\n    y()\n    z()\n"
+    after = "if x:\n    y()\nz()\n"
+    assert cp._code_only("a.py", before) != cp._code_only("a.py", after)
+
+
+def test_code_only_sees_whitespace_changes_inside_strings():
+    assert cp._code_only("a.py", 'x = "a  b"\n') != cp._code_only("a.py", 'x = "a b"\n')
+    assert cp._code_only("a.cpp", 'auto s = "a  b";\n') != cp._code_only("a.cpp", 'auto s = "a b";\n')
+
+
+def test_code_only_still_ignores_spacing_left_by_inline_comment_removal():
+    assert cp._code_only("a.cpp", "int f(int /*self*/ a);\n") == cp._code_only("a.cpp", "int f(int  a);\n")
+    assert cp._code_only("a.py", "x = 1  # note\n") == cp._code_only("a.py", "x = 1\n")
+
+
+def test_trailing_hash_comments_count_in_make_and_shell():
+    assert len(cp.extract("Makefile", "FOO := 1  # why\n# full\n")) == 2
+    assert len(cp.extract("x.sh", 'echo "a # b"  # real\n')) == 1
+    assert cp.extract("x.sh", 'if [ $# -lt 1 ]; then n=${#arr[@]}; fi\n') == []
+
+
+def test_extract_cpp_counts_lines_through_escaped_newlines_in_strings():
+    text = 'const char* s = "a\\\nb";\n// note\n'
+    assert cp.extract_cpp(text) == [(3, 3, "// note")]
+
+
+def test_directive_does_not_exempt_prose():
+    assert not cp.DIRECTIVE.match("Static analysis flags this, kept because the ISR needs it")
+    assert not cp.DIRECTIVE.match("coding: we keep this because X")
+    assert cp.DIRECTIVE.match("NOLINT(bugprone-branch-clone)")
+    assert cp.DIRECTIVE.match("-*- coding: utf-8 -*-") or cp.DIRECTIVE.match("coding: utf-8")
+
+
+def test_delete_refuses_a_manifest_that_no_longer_matches(tmp_path, capsys):
+    import argparse
+    import json
+    src = tmp_path / "f.cpp"
+    src.write_text("// keep this rationale\nint a;\n// drop me\nint b;\n")
+    manifest = tmp_path / "audit.jsonl"
+    manifest.write_text(json.dumps({"file": str(src), "start": 1, "end": 1, "kind": "line",
+                                    "text": "// stale text", "category": "tautology",
+                                    "why": ""}) + "\n")
+    args = argparse.Namespace(audit=str(manifest), categories="tautology", ids=None)
+    cp.cmd_delete(args)
+    assert "// keep this rationale" in src.read_text()
+
+
+def test_generated_list_matches_check_generated_sync():
+    import re
+    here = os.path.dirname(os.path.abspath(__file__))
+    sh = open(os.path.join(here, "check_generated_sync.sh"), encoding="utf-8").read()
+    block = re.search(r"^GENERATED=\(\n(.*?)^\)", sh, re.S | re.M).group(1)
+    listed = {l.strip() for l in block.splitlines() if l.strip()}
+    for path in listed:
+        assert cp.is_generated(path), path
+    for path in cp.GENERATED:
+        assert path in listed, path
