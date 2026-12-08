@@ -78,6 +78,7 @@ void ProtocolStack::init(uint8_t client_address,
 
   this->gea2_tick_count_ = 0;
   this->gea2_last_ms_ = 0;
+  this->gea2_clock_started_ = false;
   this->gea2_active_ = false;
 
   tiny_timer_group_init(&this->timer_group_, esphome_time_source_init());
@@ -145,6 +146,7 @@ void ProtocolStack::teardown()
   this->gea2_tick_source_.stack = nullptr;
   this->gea2_tick_count_ = 0;
   this->gea2_last_ms_ = 0;
+  this->gea2_clock_started_ = false;
   this->gea2_active_ = false;
 }
 
@@ -170,12 +172,13 @@ void ProtocolStack::run(bool gea2_pending)
 
 void ProtocolStack::run_gea2_iteration_()
 {
-  if (this->gea2_last_ms_ == 0) {
+  if (!this->gea2_clock_started_) {
     this->gea2_last_ms_ = millis();
+    this->gea2_clock_started_ = true;
   }
   uint32_t now_ms = millis();
   uint32_t catchup_count = 0;
-  while (this->gea2_last_ms_ < now_ms && catchup_count < kMsecCatchupCap) {
+  while (static_cast<int32_t>(now_ms - this->gea2_last_ms_) > 0 && catchup_count < kMsecCatchupCap) {
     this->gea2_tick_count_++;
     tiny_event_publish(&this->gea2_msec_interrupt_, nullptr);
     this->gea2_last_ms_++;

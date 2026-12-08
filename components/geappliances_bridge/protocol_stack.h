@@ -223,6 +223,7 @@ class ProtocolStack {
   Gea2TickSource gea2_tick_source_{};
   tiny_time_source_ticks_t gea2_tick_count_{0};
   uint32_t gea2_last_ms_{0};
+  bool gea2_clock_started_{false};
 
   bool gea2_active_{false};
 };

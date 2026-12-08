@@ -357,3 +357,65 @@ TEST(protocol_stack, tick_source_is_per_stack_not_shared)
   CHECK(uart_a.write_byte_count > writes_a);
   CHECK(uart_b.write_byte_count > writes_b);
 }
+
+TEST(protocol_stack, gea2_ticks_continue_across_millis_rollover)
+{
+  const uint32_t base = 0xFFFFFF00u;
+  esphome_hal_double_set_millis(base);
+  stack.init(0xE4, nullptr, &gea2_uart);
+
+  ActivityRecorder recorder;
+  tiny_event_subscription_t subscription;
+  tiny_event_subscription_init(&subscription, &recorder, &ActivityRecorder::on_activity);
+  tiny_event_subscribe(
+      tiny_gea3_erd_client_on_activity(stack.get_gea2_adapter_client()),
+      &subscription);
+
+  esphome_hal_double_set_millis(base + 1);
+  stack.run(true);
+  esphome_hal_double_set_millis(0xFFFFFFFFu);
+  stack.run(true);
+
+  tiny_gea3_erd_client_request_id_t request_id = 0;
+  CHECK(tiny_gea3_erd_client_read(
+      stack.get_gea2_adapter_client(), &request_id, 0xC0, 0x0008));
+
+  for (uint32_t i = 1; i <= 20; i++) {
+    esphome_hal_double_set_millis(0xFFFFFFFFu + i * 50);
+    stack.run(true);
+  }
+
+  CHECK(gea2_uart.write_byte_count > 0);
+  CHECK(recorder.read_failed_count > 0);
+  CHECK(recorder.last_failed_erd == 0x0008);
+}
+
+TEST(protocol_stack, gea2_ticks_continue_when_clock_lands_on_zero)
+{
+  esphome_hal_double_set_millis(0xFFFFFFF0u);
+  stack.init(0xE4, nullptr, &gea2_uart);
+
+  ActivityRecorder recorder;
+  tiny_event_subscription_t subscription;
+  tiny_event_subscription_init(&subscription, &recorder, &ActivityRecorder::on_activity);
+  tiny_event_subscribe(
+      tiny_gea3_erd_client_on_activity(stack.get_gea2_adapter_client()),
+      &subscription);
+
+  stack.run(true);
+  esphome_hal_double_set_millis(0);
+  stack.run(true);
+
+  tiny_gea3_erd_client_request_id_t request_id = 0;
+  CHECK(tiny_gea3_erd_client_read(
+      stack.get_gea2_adapter_client(), &request_id, 0xC0, 0x0008));
+
+  for (uint32_t i = 1; i <= 20; i++) {
+    esphome_hal_double_set_millis(i * 50);
+    stack.run(true);
+  }
+
+  CHECK(gea2_uart.write_byte_count > 0);
+  CHECK(recorder.read_failed_count > 0);
+  CHECK(recorder.last_failed_erd == 0x0008);
+}
