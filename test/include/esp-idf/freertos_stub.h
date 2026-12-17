@@ -74,8 +74,15 @@ static inline SemaphoreHandle_t xSemaphoreCreateBinary(void) {
 static inline SemaphoreHandle_t xSemaphoreCreateMutex(void) {
     return XSEMAPHORE_DOUBLE_MUTEX_HANDLE;
 }
+extern bool xSemaphore_double_binary_given;
 static inline BaseType_t xSemaphoreTake(SemaphoreHandle_t sem, UBaseType_t ticks) {
-    (void)sem; (void)ticks;
+    (void)ticks;
+    if (sem == XSEMAPHORE_DOUBLE_BINARY_HANDLE) {
+        if (!xSemaphore_double_binary_given) {
+            return pdFALSE;
+        }
+        xSemaphore_double_binary_given = false;
+    }
     return pdTRUE;
 }
 /* Binary gives are counted so a test can prove a wake was actually issued instead
@@ -88,6 +95,7 @@ extern unsigned xSemaphoreGive_double_count;
 static inline BaseType_t xSemaphoreGive(SemaphoreHandle_t sem) {
     if (sem == XSEMAPHORE_DOUBLE_BINARY_HANDLE) {
         xSemaphoreGive_double_count++;
+        xSemaphore_double_binary_given = true;
     }
     return pdTRUE;
 }

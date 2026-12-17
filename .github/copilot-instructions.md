@@ -121,8 +121,8 @@ The regular `test` target runs 454 unit tests. The `integration-test` target run
 - **`erd_cache_t` is mutex-protected; entries are keyed by `(erd, board_address)` in a fixed 300-slot array backed by a 4096-byte bump arena.**
   Entries are never removed and the arena never shrinks, but an existing entry's data IS updated in place (memcpy into its arena slice). Lookup (`erd_cache_find`) is an O(n) linear scan — there is no index. A single mutex guards `entries[]` + `arena[]` + `arena_offset`, held only for a short read/copy/write, never across the MQTT publish. See `erd_cache.h` / `erd_cache.cpp`.
 
-- **The MQTT publisher runs on Core 0 at priority 1 and publishes from a snapshot.**
-  It is pinned to Core 0 (off ESPHome's loop core) at priority 1 (below the main loop) so it cannot starve the loopTask watchdog. It never mutates the cache directly — each publish atomically snapshots the payload out of the arena under the cache lock, so the main loop cannot overwrite it mid-publish. The state mutex is never held across the slow MQTT publish. See `erd_cache_mqtt_publisher.cpp`.
+- **Nothing in the component publishes to MQTT from any task but the loop task; publishing is from a snapshot.**
+  ESPHome's outbound MQTT queue is single-producer, so a second publishing task corrupts payloads and double-frees queue buffers (ADR-0024). The ERD publisher runs from `GeappliancesBridge::loop()` via `erd_cache_mqtt_publisher_service()`, one ERD per pass; do not move it back to a task. It never mutates the cache directly — each publish atomically snapshots the payload out of the arena under the cache lock, so the main loop cannot overwrite it mid-publish. The state mutex is never held across the slow MQTT publish. See `erd_cache_mqtt_publisher.cpp`.
 
 - **HA discovery cleanup uses a per-instance `portMUX_TYPE` (spinlock) for thread safety.**
   The cleanup struct embeds a `portMUX_TYPE` that is initialized in `ha_discovery_cleanup_init()` and re-initialized after the discovery buffers are freed (freeing re-zeros the embedded spinlock to an invalid state). See `ha_discovery_cleanup.h` / `.cpp` and `ha_discovery_manager.cpp`.

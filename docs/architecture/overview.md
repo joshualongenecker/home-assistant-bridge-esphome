@@ -105,10 +105,10 @@ uses a mixed strategy: `taskENTER_CRITICAL(&mux)` with a per-instance
 `portMUX_TYPE` spinlock for short critical sections in the discovery cleanup
 path, and `xSemaphoreCreateMutex` for the ERD cache MQTT publisher's state
 fields (`mqtt_connected`, `paused`, counters). The ERD cache itself is
-mutex-protected (`erd_cache_t.lock`): the main loop writes and the background
-publisher reads from different cores on dual-core parts, so every lookup,
-update, snapshot, and mark operation takes the cache mutex, which is never
-held across the slow MQTT publish. The protocol stack tight loop always runs
+mutex-protected (`erd_cache_t.lock`): every lookup, update, snapshot, and
+mark operation takes the cache mutex, which is never held across the MQTT
+publish. The ERD publisher runs on the loop task (ADR-0024), because
+ESPHome's outbound MQTT queue accepts only one producer. The protocol stack tight loop always runs
 before MQTT operations to avoid starving UART processing — a blocking MQTT
 call could delay response processing past the appliance's timeout window.
 The Critical Invariants section of `.github/copilot-instructions.md` is the
@@ -214,23 +214,24 @@ publications and custom-ERD polling results coexist in the same cache; later
 writes overwrite earlier values by ERD ID. The publisher drains the cache via
 a round-robin index, ensuring fair distribution across all ERDs.
 
-See [ADR-0004](../adr/0004-erd-cache-fixed-arena.md) and [ADR-0005](../adr/0005-erd-publisher-pinned-task.md).
+See [ADR-0004](../adr/0004-erd-cache-fixed-arena.md) and [ADR-0024](../adr/0024-erd-publisher-runs-on-the-loop-task.md).
 
-### Round-robin publishing with background task
+### Round-robin publishing on the loop task
 
-Publishing runs in a dedicated FreeRTOS background task created with
-`xTaskCreateStaticPinnedToCore` on dual-core ESP32 (pinned to Core 0, off
-ESPHome's loop core, priority 1) or `xTaskCreateStatic` on single-core
-(zero heap allocation in both cases). The task blocks on a binary semaphore
-signaled by the main loop, acquires a state mutex to safely read shared fields,
-then takes the cache's own mutex to atomically snapshot one entry's payload out
-of the arena, publishes it, and marks it published — the cache mutex is never
-held across the slow MQTT publish. Pre-allocated buffers on the struct avoid
-stack overflow. On MQTT disconnect the publisher pauses; on
+Publishing runs on ESPHome's loop task. ESPHome's outbound MQTT queue accepts
+only one producer, and every other component publishes from the loop task, so
+the publisher has no task of its own. Each `loop()` pass calls
+`erd_cache_mqtt_publisher_service()`, which takes a pending wake from a binary
+semaphore without waiting, reads shared fields under a state mutex, then takes
+the cache's own mutex to atomically snapshot one entry's payload out of the
+arena, publishes it, and marks it published. `publish()` only copies the
+message into the queue, so one ERD per pass costs the loop little. The cache
+mutex is never held across the publish. Pre-allocated buffers on the struct
+avoid heap allocation. On MQTT disconnect the publisher pauses; on
 reconnect after more than 60 seconds it forces a full republish of all cached
 ERDs to handle broker restarts that lose their retained store.
 
-See [ADR-0005](../adr/0005-erd-publisher-pinned-task.md) and [ADR-0010](../adr/0010-publisher-drain-policy.md).
+See [ADR-0024](../adr/0024-erd-publisher-runs-on-the-loop-task.md) and [ADR-0010](../adr/0010-publisher-drain-policy.md).
 
 ### GEA2 tick-counter time source
 

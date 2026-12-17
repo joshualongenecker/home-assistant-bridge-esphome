@@ -51,10 +51,14 @@ in steady state" logs exactly once.
 `update_publisher_state_()` reads `first_round_done()` *before* its own `signal_work()`: the
 background task sets that flag during its drain, and the read wants the value from before the
 give that can wake it again. Pacing may defer a wake; it can never advance one past that read.
+(Since ADR-0024 there is no background task: `erd_cache_mqtt_publisher_service()` sets the
+flag on the loop task, later in the same function, so the read still comes first.)
 
 **The throttle is applied before the publisher task exists**
 (`erd_cache_set_throttle_rate_seconds()` before `erd_cache_mqtt_publisher_start()`), because
-the task drains the cache as soon as it is created. Readiness is a predicate, not a
+the task drains the cache as soon as it is created. (Since ADR-0024 there is no task; `start()`
+lets the loop's `service()` calls publish, and the ordering still keeps the first publishes
+throttled.) Readiness is a predicate, not a
 reference: the lifecycle manager calls `discovery_is_ready_(context)` rather than aliasing
 the bridge's steady-state and MQTT members.
 

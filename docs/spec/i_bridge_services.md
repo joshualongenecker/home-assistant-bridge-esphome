@@ -186,11 +186,11 @@ the number in parentheses is the comment-audit id.
   `protocol_stack_.set_gea2_active(true)` so the GEA2 tight loop runs before autodiscovery would. (1558)
 - `initialize_erd_cache_publisher()` uses `erd_cache_publisher_.cache != nullptr` as its "already
   initialized" flag — the same field `teardown()` dispatches on (ADR-0016). A second call must be a no-op:
-  the first one starts the Core 0 publisher task (ADR-0005) and then calls `ha_discovery_manager_init()`,
+  the first one starts the publisher (ADR-0024) and then calls `ha_discovery_manager_init()`,
   which frees the buffers a live discovery run holds. Ordering inside the first call is load-bearing:
-  `erd_cache_set_throttle_rate_seconds()` is applied before `erd_cache_mqtt_publisher_init()` because the
-  ESP-IDF publisher task starts inside init and could otherwise drain cache entries before the rate limit
-  takes effect. (1568)
+  `erd_cache_set_throttle_rate_seconds()` is applied before `erd_cache_mqtt_publisher_init()` and `start()`
+  because the publisher can drain cache entries on the next `loop()` pass once started, before the rate
+  limit would take effect. (1568)
 - `maybe_start_custom_erd_polling()` starts only when `custom_erds_count_ != 0`,
   `data_plane_phase_ == DataPlanePhase::kSubscription`, and `get_subscription_state() ==
   subscription_state_steady`. Its idempotency comes from the phase: starting moves it to

@@ -23,6 +23,7 @@ uint32_t esphome_hal_double_get_millis(void)
 }
 
 unsigned xSemaphoreGive_double_count = 0;
+bool xSemaphore_double_binary_given = false;
 
 /* Host critical-section depth plus the log recorder behind the ESP_LOGx stubs.
  * Both are shared static state, and the concurrency suites run real threads that
