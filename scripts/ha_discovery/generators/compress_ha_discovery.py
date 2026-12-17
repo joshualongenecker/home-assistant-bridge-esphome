@@ -29,7 +29,7 @@ def fnv1a_32(data: bytes) -> int:
     return h
 
 # Target decompressed chunk size (must fit in decompress_buf: 18KB).
-CHUNK_TARGET_DECOMPRESSED = 4000
+CHUNK_TARGET_DECOMPRESSED = 16000
 
 def category_to_cpp_name(category: str) -> str:
     return category.lower()
