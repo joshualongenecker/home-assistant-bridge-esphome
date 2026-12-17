@@ -4,7 +4,7 @@
 
 ### 1.1 Purpose
 
-The ERD Cache MQTT Publisher scans the shared ERD cache for entries marked as needing an update and publishes their values to MQTT topics with `retain=true`. Publishing runs in a FreeRTOS background task to avoid blocking the ESPHome main loop on the IDF MQTT mutex. The component requires the ESP-IDF framework.
+The ERD Cache MQTT Publisher scans the shared ERD cache for entries marked as needing an update and publishes their values to MQTT topics with `retain=true`. Publishing runs on the ESPHome main loop (`GeappliancesBridge::loop()` calls `erd_cache_mqtt_publisher_service()` once per iteration). It never blocks: the component forces `USE_MQTT_IDF_ENQUEUE`, so `publish()` only copies the message into ESPHome's outbound queue (ADR-0024). The component requires the ESP-IDF framework.
 
 ### 1.2 Responsibilities
 
@@ -51,7 +51,7 @@ void erd_cache_mqtt_publisher_init(
 - Set `publish_index = 0`
 - Set `mqtt_connected = false`, then set it to `true` if `mqtt_client_is_connected(mqtt_client)` reports the injected client as already connected. Requires a non-null `mqtt_client`: the bridge always injects the initialized adapter, and a NULL client reaches the event-subscribe step below regardless, so the check adds no new failure class
 - Set `get_time_ms = esphome::millis`
-- On ESP-IDF: create three semaphores (`work_semaphore`, `state_mutex`, `done_semaphore`)
+- On ESP-IDF: create two semaphores (`work_semaphore`, `state_mutex`)
 - Subscribe to `mqtt_client_on_mqtt_disconnect` and `mqtt_client_on_mqtt_connect` events
 - If `mqtt_client` is NULL, skip event subscription (safe for partial init)
 
@@ -62,9 +62,9 @@ void erd_cache_mqtt_publisher_destroy(erd_cache_mqtt_publisher_t* self);
 ```
 
 `destroy()` MUST:
-- Call `erd_cache_mqtt_publisher_stop()` to terminate the background task (ESP-IDF)
+- Call `erd_cache_mqtt_publisher_stop()`
 - Unsubscribe from `mqtt_client_on_mqtt_disconnect` and `mqtt_client_on_mqtt_connect`
-- On ESP-IDF: delete all three semaphores (`work_semaphore`, `state_mutex`, `done_semaphore`)
+- On ESP-IDF: delete both semaphores (`work_semaphore`, `state_mutex`)
 - Zero the struct with `memset`
 
 If `mqtt_client` is NULL, `destroy()` skips event unsubscription and zeros the struct immediately.
@@ -75,14 +75,10 @@ If `mqtt_client` is NULL, `destroy()` skips event unsubscription and zeros the s
 void erd_cache_mqtt_publisher_start(erd_cache_mqtt_publisher_t* self);
 ```
 
-On ESP-IDF:
-- Guard against already-running task (`task_handle != NULL`)
-- Guard against failed semaphore creation (`work_semaphore == NULL`)
-- Set `task_running = true`
-- Create the static task via `xTaskCreateStaticPinnedToCore()` (Core 0, dual-core) or `xTaskCreateStatic()` (single-core) with a 4096-byte stack, priority 1, name `"erd_mqtt_pub"`. Core 0 keeps the publisher off ESPHome's loop core (Core 1) so it cannot starve the loopTask watchdog; priority 1 keeps it below the main loop. The larger stack accommodates the ESPHome/IDF MQTT publish call chain under queue pressure.
-- On task creation failure: log error, set `task_running = false`
+- Returns if already started, or if `work_semaphore` creation failed
+- Sets `started = true`; from then on `service()` publishes
 
-On non-ESP-IDF: no-op.
+No task is created (ADR-0024).
 
 ### 2.4 Stop
 
@@ -90,16 +86,8 @@ On non-ESP-IDF: no-op.
 void erd_cache_mqtt_publisher_stop(erd_cache_mqtt_publisher_t* self);
 ```
 
-On ESP-IDF:
-- Idempotency guard: returns immediately if `task_running` is already `false`
-- Signal `work_semaphore` first to wake the task, then set `task_running = false` so the task sees the flag on wake
-- Wait for the task to signal completion via `done_semaphore` (1 s timeout)
-- If `done_semaphore` is NULL (creation failed): fallback to polling with 10 ms delays, resetting the task watchdog each iteration, for up to 1 s
-- Log a warning if the task does not signal completion within 1 s
-- After the task has called `vTaskDelete`, yield to the idle task (100 ms via `vTaskDelay`) so it can run `prvCheckTasksWaitingTermination` and unlink the TCB's list items before `destroy()` memsets the struct
-- Set `task_handle = NULL`
-
-On non-ESP-IDF: no-op.
+- Idempotent: returns if not started
+- Sets `started = false` and takes any pending wake from `work_semaphore` (non-blocking)
 
 ### 2.5 Signal Work
 
@@ -107,15 +95,14 @@ On non-ESP-IDF: no-op.
 void erd_cache_mqtt_publisher_signal_work(erd_cache_mqtt_publisher_t* self);
 ```
 
-On ESP-IDF: gives `work_semaphore` (non-blocking). Used by the main loop, by `resume()`, and by `on_connected()` to notify the background task that cache entries have been updated.
+On ESP-IDF: gives `work_semaphore` (non-blocking). Used by the main loop, by `resume()`, and by `on_connected()` to record that cache entries have been updated; the next `service()` call consumes the wake.
 
 **Backlog pacing.** While the cache reports more than `PUBLISH_PACE_BACKLOG_THRESHOLD` (10) dirty entries, the give is rate-limited to at most one per `PUBLISH_PACE_INTERVAL_MS` (100 ms), tracked in `last_work_signal_ms`. Below the threshold every call gives, so ordinary one-or-two-value changes keep their latency.
 
 - Why: boot and the post-reconnect `erd_cache_mark_all_updated()` republish mark every cached entry dirty at once. One entry per wake at main-loop rate (~30/s) drains 129–151 entries straight into ESPHome's 30-slot outbound MQTT queue and overflows it; the queue has no depth accessor, so by the time `publish()` returns false the drops have already happened. Pacing prevents that instead of reacting to it.
 - `last_work_signal_ms == 0` means the gate has never stored a paced wake, so the first wake after boot is never suppressed. Only a wake that passes refreshes the stamp, which is why this clause is needed at all. A paced wake can store `0` again only during the single millisecond in which `get_time_ms()` reads `0` — at boot and at each 2³² ms wrap — which re-arms the bypass for that millisecond; the next paced wake closes it.
-- The elapsed test is an **unsigned modulo difference**, deliberately. The task waits with `portMAX_DELAY` and only a wake that *passes* refreshes the stamp, so a window that keeps reading as open against an ancient stamp suppresses every wake forever; a signed difference goes negative for any idle gap above 2³¹ ms (~24.9 days) and would take the bridge out of publishing until the millisecond counter rolls over.
+- The elapsed test is an **unsigned modulo difference**, deliberately. Only a wake that *passes* refreshes the stamp, so a window that keeps reading as open against an ancient stamp suppresses every wake forever; a signed difference goes negative for any idle gap above 2³¹ ms (~24.9 days) and would take the bridge out of publishing until the millisecond counter rolls over.
 - Coalescing makes the slower drain free: `update_required` is a flag and the snapshot always copies the newest bytes, so pacing delivers fresher values rather than fewer of them.
-- `stop()` gives the semaphore directly and is never gated, so shutdown always wakes the task.
 
 On non-ESP-IDF: no-op.
 
@@ -123,31 +110,22 @@ On non-ESP-IDF: no-op.
 
 ## 3. Architecture
 
-### 3.1 ESP-IDF: Background Task
+### 3.1 ESP-IDF: Main-Loop Service
 
-On ESP-IDF, the publisher runs as a FreeRTOS task (`mqtt_publisher_task`) with:
+```c
+bool erd_cache_mqtt_publisher_service(erd_cache_mqtt_publisher_t* self);
+```
 
-- **Stack**: 4096 bytes, statically allocated via `xTaskCreateStaticPinnedToCore` on dual-core or `xTaskCreateStatic` on single-core (no heap allocation)
-- **Priority**: 1 (below the main loop)
-- **Name**: `"erd_mqtt_pub"`
-- **Scheduling**: Blocks on `work_semaphore` with `portMAX_DELAY` (no timeout). The main loop signals work by calling `erd_cache_mqtt_publisher_signal_work()` when cache entries are updated; that call is itself rate-limited while a large backlog is queued (see §2.5).
+Called by `GeappliancesBridge::loop()` once per iteration, on the loop task:
+1. Return `false` unless started and `work_semaphore` exists
+2. Take a pending wake from `work_semaphore` without waiting; return `false` if none
+3. Read `mqtt_connected`, `paused` and the dependency pointers (under `state_mutex`, 100 ms timeout)
+4. If not connected, paused, or dependencies are invalid: return `false`
+5. Return `erd_cache_mqtt_publisher_publish_one()` (see §3.2)
 
-**Task loop:**
-1. Block on `work_semaphore` (`portMAX_DELAY`)
-2. Acquire `state_mutex` (100 ms timeout) to read `mqtt_connected`, `paused`, and validate dependency pointers (`cache`, `mqtt_client`, `device_id`, `get_time_ms`); release the mutex
-3. If not connected, paused, or dependencies are invalid: loop back to step 1
-4. Call `erd_cache_mqtt_publisher_publish_one()` — the single publish path shared with tests (see §4)
-5. Loop back to step 1
-6. On `task_running = false`: signal `done_semaphore`, call `vTaskDelete`
-**Concurrent task safety:**
-- `state_mutex` protects shared state (`mqtt_connected`, `paused`, `first_round_done`, `disconnect_start_ms`, `cache`, `mqtt_client`, `device_id`, `get_time_ms`, `total_published`, `publish_count_window`, `publish_index`) from torn reads during context switches between the background task and the main loop
-- `done_semaphore` provides a clean shutdown handshake: the task gives the semaphore before calling `vTaskDelete`, so `stop()` can wait for true termination before proceeding
-- Stats updates (`total_published`, `publish_count_window`, `first_round_done`) are performed by `erd_cache_mqtt_publisher_publish_one()` under a second `state_mutex` acquisition (100 ms timeout) — the mutex is never held across the slow MQTT publish
+At most one ERD is published per loop iteration, the same rate as the former task (one per wake). `state_mutex` stays: the MQTT connect/disconnect callbacks and the statistics getters share the fields, and keeping it costs nothing on one task.
 
-**Graceful degradation:**
-- If `work_semaphore` creation fails: the task exits immediately via `vTaskDelete`
-- If `state_mutex` creation fails: the task reads shared state without protection (acceptable for single-core or low-contention scenarios)
-- If `done_semaphore` creation fails: `stop()` falls back to polling with delays
+**Why not a task:** ESPHome's outbound MQTT queue (`EventPool` + `LockFreeQueue`) is single-producer. Every other ESPHome component publishes from the loop task, so a second publishing task (on dual-core chips it ran on core 0 while the loop runs on core 1) raced it: mixed-up topics and payloads in Home Assistant and double-freed queue buffers, which crash the device (ADR-0024).
 
 ### 3.2 Publish Entry Point
 
@@ -155,7 +133,7 @@ On ESP-IDF, the publisher runs as a FreeRTOS task (`mqtt_publisher_task`) with:
 bool erd_cache_mqtt_publisher_publish_one(erd_cache_mqtt_publisher_t* self);
 ```
 
-The single publish path: the background task calls it once per wake, and tests drive it directly. Returns `true` if an ERD was published, `false` otherwise (no updates available, MQTT disconnected or publishing paused, or missing dependencies). When no entry is found and `first_round_done` is not yet set, it is set to `true`. A disconnected-or-paused call increments `missed_loops`.
+The single publish path: `service()` calls it once per wake, and tests drive it directly. Returns `true` if an ERD was published, `false` otherwise (no updates available, MQTT disconnected or publishing paused, or missing dependencies). When no entry is found and `first_round_done` is not yet set, it is set to `true`. A disconnected-or-paused call increments `missed_loops`.
 
 ---
 
@@ -173,7 +151,7 @@ The single publish path: the background task calls it once per wake, and tests d
 6. Measure per-publish elapsed time; log a warning if ≥ 1000 ms
 7. On success: call `erd_cache_mark_published(self->cache, entry)` to reload the publish cooldown and clear `retry_backoff_until_ms`. On drop: `erd_cache_mark_unpublished()` re-sets `update_required` so the entry is retried, and arms `retry_backoff_until_ms` = the timestamp after the attempt + `PUBLISH_RETRY_BACKOFF_MS` (250 ms) — i.e. attempt time + measured publish elapsed + 250 ms.
 8. Update stats: increment `total_published` and `publish_count_window`; set `first_round_done` when the scan found no entry. All under the state mutex when available.
-**One entry per call:** the background task publishes exactly one entry per wake. Wake cadence comes from the main loop's `signal_work()` calls, which `signal_work()` paces while the publish backlog exceeds `PUBLISH_PACE_BACKLOG_THRESHOLD` (see §2.5).
+**One entry per call:** `service()` publishes exactly one entry per wake. Wake cadence comes from the main loop's `signal_work()` calls, which `signal_work()` paces while the publish backlog exceeds `PUBLISH_PACE_BACKLOG_THRESHOLD` (see §2.5).
 
 **Retry backoff.** While `retry_backoff_until_ms` is in the future, `publish_one()` returns before it touches the cache. Retrying at main-loop rate against a full outbound queue only churns the backend's drop counter (`Dropped N messages (10s)`) and fires `status_momentary_warning("publish")`; because the cache coalesces, the delayed retry delivers the newest value once the queue drains. `0` means no window is armed and is tested **before** the rollover-safe signed comparison: that comparison reads `now - 0` as negative once `millis()` passes 2^31 (~24.9 days of uptime), which would otherwise block every publish until the counter wraps.
 

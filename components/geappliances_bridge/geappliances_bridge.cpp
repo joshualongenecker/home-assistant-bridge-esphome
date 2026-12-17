@@ -250,6 +250,10 @@ void GeappliancesBridge::update_publisher_state_()
   if (this->erd_cache_publisher_.cache != nullptr && !ha_discovery_active) {
     erd_cache_mqtt_publisher_signal_work(&this->erd_cache_publisher_);
   }
+
+  if (this->erd_cache_publisher_.cache != nullptr) {
+    erd_cache_mqtt_publisher_service(&this->erd_cache_publisher_);
+  }
 }
 
 void GeappliancesBridge::log_poll_state_transitions_()

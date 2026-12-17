@@ -8,8 +8,8 @@ Related: ADR-0003, ADR-0005, ADR-0007, `.github/copilot-instructions.md` § Crit
 The ESP32 Task Watchdog Timer reboots the device if the main loop blocks past its
 timeout. The bridge has operations that would block it if run to completion in one
 loop iteration: feature-bit parsing (a dozen-plus bitmasks), MQTT publishing, and
-discovery. The publisher already runs on its own pinned task so it cannot starve
-the loopTask watchdog (ADR-0005); everything else shares the main loop.
+discovery. The publisher shares the main loop too: with `USE_MQTT_IDF_ENQUEUE` a publish is a
+non-blocking queue copy, at most one per loop tick (ADR-0024).
 
 ## Decision
 
@@ -40,5 +40,4 @@ the loopTask watchdog (ADR-0005); everything else shares the main loop.
 - `feature_bit_manager.{h,cpp}` — `parse_timer_callback_`, the per-tick bitmask
   budget.
 - `erd_bridge_poll.cpp` — per-tick MQTT budgeting.
-- `erd_cache_mqtt_publisher.cpp` — the pinned task that keeps publishing off the
-  loop core (ADR-0005).
+- `erd_cache_mqtt_publisher.cpp` — `service()`, one publish per loop tick (ADR-0024).

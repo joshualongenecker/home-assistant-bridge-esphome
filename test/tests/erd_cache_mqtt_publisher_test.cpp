@@ -1497,3 +1497,67 @@ TEST(erd_cache_mqtt_publisher, pacing_window_is_rollover_safe)
   CHECK_EQUAL(1, (int) xSemaphoreGive_double_count);
   CHECK_EQUAL(0x90u, (unsigned long) publisher.last_work_signal_ms);
 }
+
+TEST(erd_cache_mqtt_publisher, service_does_nothing_before_start)
+{
+  erd_cache_mqtt_publisher_init(&publisher, &cache, &adapter.interface, "device", 0xE0);
+  erd_cache_mqtt_publisher_on_connected(&publisher);
+  uint8_t data = 0x42;
+  erd_cache_update(&cache, 0x0008, 0xFF, &data, sizeof(data));
+
+  CHECK_FALSE(erd_cache_mqtt_publisher_service(&publisher));
+  CHECK_EQUAL(0u, publisher.total_published);
+}
+
+TEST(erd_cache_mqtt_publisher, service_publishes_one_entry_once_started)
+{
+  erd_cache_mqtt_publisher_init(&publisher, &cache, &adapter.interface, "device", 0xE0);
+  erd_cache_mqtt_publisher_on_connected(&publisher);
+  erd_cache_mqtt_publisher_start(&publisher);
+  for (uint16_t i = 0; i < 3; i++) {
+    uint8_t data = (uint8_t)i;
+    erd_cache_update(&cache, (tiny_erd_t)(0x1000 + i), 0xFF, &data, sizeof(data));
+  }
+
+  CHECK_TRUE(erd_cache_mqtt_publisher_service(&publisher));
+  CHECK_EQUAL(1u, publisher.total_published);
+  CHECK_EQUAL(2, erd_cache_get_dirty_count(&cache));
+}
+
+TEST(erd_cache_mqtt_publisher, service_skips_while_paused)
+{
+  erd_cache_mqtt_publisher_init(&publisher, &cache, &adapter.interface, "device", 0xE0);
+  erd_cache_mqtt_publisher_on_connected(&publisher);
+  erd_cache_mqtt_publisher_start(&publisher);
+  erd_cache_mqtt_publisher_pause(&publisher);
+  uint8_t data = 0x42;
+  erd_cache_update(&cache, 0x0008, 0xFF, &data, sizeof(data));
+
+  CHECK_FALSE(erd_cache_mqtt_publisher_service(&publisher));
+  CHECK_EQUAL(0u, publisher.total_published);
+}
+
+TEST(erd_cache_mqtt_publisher, service_skips_while_disconnected)
+{
+  erd_cache_mqtt_publisher_init(&publisher, &cache, &adapter.interface, "device", 0xE0);
+  erd_cache_mqtt_publisher_on_disconnected(&publisher);
+  erd_cache_mqtt_publisher_start(&publisher);
+  uint8_t data = 0x42;
+  erd_cache_update(&cache, 0x0008, 0xFF, &data, sizeof(data));
+
+  CHECK_FALSE(erd_cache_mqtt_publisher_service(&publisher));
+  CHECK_EQUAL(0u, publisher.total_published);
+}
+
+TEST(erd_cache_mqtt_publisher, service_stops_after_stop)
+{
+  erd_cache_mqtt_publisher_init(&publisher, &cache, &adapter.interface, "device", 0xE0);
+  erd_cache_mqtt_publisher_on_connected(&publisher);
+  erd_cache_mqtt_publisher_start(&publisher);
+  erd_cache_mqtt_publisher_stop(&publisher);
+  uint8_t data = 0x42;
+  erd_cache_update(&cache, 0x0008, 0xFF, &data, sizeof(data));
+
+  CHECK_FALSE(erd_cache_mqtt_publisher_service(&publisher));
+  CHECK_EQUAL(0u, publisher.total_published);
+}
