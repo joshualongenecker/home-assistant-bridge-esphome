@@ -14,57 +14,11 @@
 #error "This component requires ESPHome with framework: type: esp-idf"
 #endif
 GEA_TAG(PUBLISHER_TAG) = "erd_cache_mqtt_publisher";
-#include "esp_task_wdt.h"
 
 static const uint32_t PUBLISH_RETRY_BACKOFF_MS = 250;
 
 static const uint16_t PUBLISH_PACE_BACKLOG_THRESHOLD = 10;
 static const uint32_t PUBLISH_PACE_INTERVAL_MS = 100;
-
-static void mqtt_publisher_task(void* arg)
-{
-  erd_cache_mqtt_publisher_t* self = (erd_cache_mqtt_publisher_t*)arg;
-
-  if (self->work_semaphore == NULL) {
-    vTaskDelete(NULL);
-    return;
-  }
-
-  while (self->task_running) {
-    if (xSemaphoreTake(self->work_semaphore, portMAX_DELAY) != pdTRUE) {
-      continue;
-    }
-
-    bool connected = false;
-    bool has_deps = false;
-    bool paused = false;
-    if (self->state_mutex) {
-      if (xSemaphoreTake(self->state_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
-        connected = self->mqtt_connected;
-        paused = self->paused;
-        has_deps = self->cache != NULL && self->mqtt_client != NULL &&
-                   self->device_id != NULL && self->get_time_ms != NULL;
-        xSemaphoreGive(self->state_mutex);
-      }
-    } else {
-      connected = self->mqtt_connected;
-      paused = self->paused;
-      has_deps = self->cache != NULL && self->mqtt_client != NULL &&
-                 self->device_id != NULL && self->get_time_ms != NULL;
-    }
-
-    if (!connected || paused || !has_deps) {
-      continue;
-    }
-
-    erd_cache_mqtt_publisher_publish_one(self);
-  }
-
-  if (self->done_semaphore) {
-    xSemaphoreGive(self->done_semaphore);
-  }
-  vTaskDelete(NULL);
-}
 
 void erd_cache_mqtt_publisher_init(
   erd_cache_mqtt_publisher_t* self,
@@ -90,11 +44,7 @@ void erd_cache_mqtt_publisher_init(
   if (!self->state_mutex) {
     ESP_LOGE(PUBLISHER_TAG, "Failed to create state mutex");
   }
-  self->done_semaphore = xSemaphoreCreateBinary();
-  if (!self->done_semaphore) {
-    ESP_LOGE(PUBLISHER_TAG, "Failed to create done semaphore");
-  }
-  self->task_running = false;
+  self->started = false;
 
   if (!mqtt_client) return;
   tiny_event_subscription_init(
@@ -148,70 +98,23 @@ void erd_cache_mqtt_publisher_destroy(erd_cache_mqtt_publisher_t* self)
     vSemaphoreDelete(self->state_mutex);
     self->state_mutex = NULL;
   }
-  if (self->done_semaphore) {
-    vSemaphoreDelete(self->done_semaphore);
-    self->done_semaphore = NULL;
-  }
-
   memset(self, 0, sizeof(*self));
 }
 
 void erd_cache_mqtt_publisher_start(erd_cache_mqtt_publisher_t* self)
 {
-  if (self->task_handle != NULL) return;
+  if (self->started) return;
   if (self->work_semaphore == NULL) return;
-  self->task_running = true;
-#if CONFIG_FREERTOS_UNICORE
-  self->task_handle = xTaskCreateStatic(
-      mqtt_publisher_task,
-      "erd_mqtt_pub",
-      ERD_MQTT_PUBLISHER_TASK_STACK_BYTES / sizeof(StackType_t),
-      self,
-      1,
-      self->task_stack,
-      &self->task_tcb);
-#else
-  self->task_handle = xTaskCreateStaticPinnedToCore(
-      mqtt_publisher_task,
-      "erd_mqtt_pub",
-      ERD_MQTT_PUBLISHER_TASK_STACK_BYTES / sizeof(StackType_t),
-      self,
-      1,
-      self->task_stack,
-      &self->task_tcb,
-      0);
-#endif
-  if (self->task_handle == NULL) {
-    ESP_LOGE(PUBLISHER_TAG, "Failed to create MQTT publisher task");
-    self->task_running = false;
-  }
+  self->started = true;
 }
 
 void erd_cache_mqtt_publisher_stop(erd_cache_mqtt_publisher_t* self)
 {
-  if (!self->task_running) return;
+  if (!self->started) return;
+  self->started = false;
   if (self->work_semaphore != NULL) {
-    xSemaphoreGive(self->work_semaphore);
+    xSemaphoreTake(self->work_semaphore, 0);
   }
-  self->task_running = false;
-  if (self->done_semaphore != NULL) {
-    if (xSemaphoreTake(self->done_semaphore, pdMS_TO_TICKS(1000)) != pdTRUE) {
-      ESP_LOGW(PUBLISHER_TAG, "MQTT publisher task did not signal done within 1 s");
-    }
-  } else {
-    uint32_t start = esphome::millis();
-    while (self->task_handle != NULL && esphome::millis() - start < 1000) {
-      esp_task_wdt_reset();
-      vTaskDelay(pdMS_TO_TICKS(10));
-    }
-    if (self->task_handle != NULL) {
-      ESP_LOGW(PUBLISHER_TAG, "MQTT publisher task did not terminate within 1 s");
-    }
-  }
-
-  esp_task_wdt_reset();
-  vTaskDelay(pdMS_TO_TICKS(100));
-  self->task_handle = NULL;
 }
 
 void erd_cache_mqtt_publisher_signal_work(erd_cache_mqtt_publisher_t* self)
@@ -231,6 +134,40 @@ void erd_cache_mqtt_publisher_signal_work(erd_cache_mqtt_publisher_t* self)
   }
 
   xSemaphoreGive(self->work_semaphore);
+}
+
+bool erd_cache_mqtt_publisher_service(erd_cache_mqtt_publisher_t* self)
+{
+  if (!self->started || self->work_semaphore == NULL) {
+    return false;
+  }
+  if (xSemaphoreTake(self->work_semaphore, 0) != pdTRUE) {
+    return false;
+  }
+
+  bool connected = false;
+  bool has_deps = false;
+  bool paused = false;
+  if (self->state_mutex) {
+    if (xSemaphoreTake(self->state_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+      connected = self->mqtt_connected;
+      paused = self->paused;
+      has_deps = self->cache != NULL && self->mqtt_client != NULL &&
+                 self->device_id != NULL && self->get_time_ms != NULL;
+      xSemaphoreGive(self->state_mutex);
+    }
+  } else {
+    connected = self->mqtt_connected;
+    paused = self->paused;
+    has_deps = self->cache != NULL && self->mqtt_client != NULL &&
+               self->device_id != NULL && self->get_time_ms != NULL;
+  }
+
+  if (!connected || paused || !has_deps) {
+    return false;
+  }
+
+  return erd_cache_mqtt_publisher_publish_one(self);
 }
 
 bool erd_cache_mqtt_publisher_publish_one(erd_cache_mqtt_publisher_t* self)
@@ -259,20 +196,20 @@ bool erd_cache_mqtt_publisher_publish_one(erd_cache_mqtt_publisher_t* self)
                                                     snap_data, &snap_size);
   bool published_ok = false;
   if (have_entry) {
-    int topic_len = erd_topic_format(self->task_topic, sizeof(self->task_topic),
+    int topic_len = erd_topic_format(self->topic_buf, sizeof(self->topic_buf),
                                      self->device_id,
                                      snap_addr == self->primary_board_address ? (uint8_t)ERD_TOPIC_PRIMARY : snap_addr,
                                      snap_erd, ERD_TOPIC_OP_VALUE);
     if (topic_len >= 0) {
       size_t data_len = snap_size;
       for (size_t i = 0; i < data_len; i++) {
-        snprintf(self->task_hex + i * 2, 3, "%02x", snap_data[i]);
+        snprintf(self->hex_buf + i * 2, 3, "%02x", snap_data[i]);
       }
-      self->task_hex[data_len * 2] = '\0';
+      self->hex_buf[data_len * 2] = '\0';
 
       uint32_t t_publish = self->get_time_ms();
-      bool sent = mqtt_client_publish_raw(self->mqtt_client, self->task_topic,
-          self->task_hex, data_len * 2, true);
+      bool sent = mqtt_client_publish_raw(self->mqtt_client, self->topic_buf,
+          self->hex_buf, data_len * 2, true);
       uint32_t elapsed = self->get_time_ms() - t_publish;
 
       if (elapsed >= 1000) {

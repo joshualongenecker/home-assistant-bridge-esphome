@@ -1,6 +1,6 @@
 # ADR-0005: ERD publishing runs in a pinned FreeRTOS task that publishes from a snapshot
 
-Status: accepted (2026-11-27)
+Status: superseded by ADR-0024 (2026-12-17)
 Related: ADR-0004, ADR-0006, issue #209
 
 ## Context

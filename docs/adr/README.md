@@ -37,7 +37,7 @@ ADR. Protocol and wire facts belong in `docs/reference/`.
 |[0002](./0002-aborted-discovery-run-reboots.md)|An aborted discovery run frees its buffers, reboots to recover the fragmentation, and bounds the retries with a persisted NVS budget.|accepted|
 |[0003](./0003-discovery-lifecycle-phase-machine.md)|Discovery runs are driven by one phase machine with host effects injected through hooks, and stalls are detected by lost progress rather than wall clock.|accepted|
 |[0004](./0004-erd-cache-fixed-arena.md)|The ERD cache is a fixed 300-slot arena with an immutable entry size, and its lock is never held across the MQTT publish.|accepted|
-|[0005](./0005-erd-publisher-pinned-task.md)|ERD publishing runs in a FreeRTOS task pinned to core 0 at priority 1 that publishes from an atomic cache snapshot.|accepted|
+|[0005](./0005-erd-publisher-pinned-task.md)|ERD publishing runs in a FreeRTOS task pinned to core 0 at priority 1 that publishes from an atomic cache snapshot.|superseded by 0024|
 |[0007](./0007-startup-is-an-explicit-hsm.md)|Startup is an explicit HSM whose phases gate the data plane, with no timeout on the phases that wait on the appliance.|accepted|
 |[0008](./0008-valid-erd-filter-borrows-one-array.md)|The valid-ERD filter borrows and sorts the feature-bit array in place instead of copying it, and the valid-ERD fingerprint drives discovery republishes.|accepted|
 |[0009](./0009-discovery-run-gated-on-largest-block.md)|A discovery publish run is gated on the largest contiguous free heap block, sized from the run's own allocations, not on total free heap.|accepted|
@@ -56,3 +56,4 @@ ADR. Protocol and wire facts belong in `docs/reference/`.
 |[0021](./0021-no-dynamic-collections.md)|The data path uses fixed-capacity arrays, never heap-allocating containers.|accepted|
 |[0022](./0022-task-watchdog-avoidance.md)|Long-running work is split across timer ticks so the Task Watchdog never fires.|accepted|
 |[0023](./0023-event-driven-architecture.md)|Components are wired through a pub-sub event system, not direct function pointers.|accepted|
+|[0024](./0024-erd-publisher-runs-on-the-loop-task.md)|ERD publishing runs on the ESPHome loop task: ESPHome's MQTT queue is single-producer, so no second task may publish.|accepted|
