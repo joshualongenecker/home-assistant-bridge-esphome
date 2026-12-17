@@ -26,9 +26,13 @@ one world silently breaks the other.
   object and outlive it.
 - **MQTT lifecycle edges are handled at the seam.** If the client is already
   connected when callbacks register, the connect event fires immediately so the
-  publisher's `mqtt_connected` flag is right on the first `loop()`. `destroy()`
-  unregisters every callback, because a dangling lambda capture firing after the
-  adapter is gone (re-init, OTA) is a use-after-free.
+  publisher's `mqtt_connected` flag is right on the first `loop()`. ESPHome
+  cannot unregister MQTT connect/disconnect callbacks, so they stay registered
+  for the life of the firmware and forward only while the adapter's
+  `initialized` flag is set; `destroy()` clears it. Passing `nullptr` to
+  `set_on_connect`/`set_on_disconnect` does not unregister: on ESP32 it adds an
+  empty callback that aborts when called, and from ESPHome 2026.12.0 it does not
+  compile.
 - **Diagnostic entities are created unless their option is set to `false`, and
   their defaults live in `CONFIG_SCHEMA`** so config validation materializes the
   entity `id` and — because the component depends on `mqtt` — an `mqtt_id`.

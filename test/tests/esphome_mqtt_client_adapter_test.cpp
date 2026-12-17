@@ -168,6 +168,66 @@ TEST(esphome_mqtt_client_adapter, notify_disconnected_is_noop)
   esphome_mqtt_client_adapter_notify_disconnected(&adapter);
 }
 
+static int connect_events;
+static int disconnect_events;
+
+static void count_connect(void*, const void*)
+{
+  connect_events++;
+}
+
+static void count_disconnect(void*, const void*)
+{
+  disconnect_events++;
+}
+
+TEST(esphome_mqtt_client_adapter, client_callbacks_publish_events_while_initialized)
+{
+  esphome::mqtt::MqttTestDouble mqtt_double;
+  esphome::mqtt::global_mqtt_client = &mqtt_double;
+  init_adapter();
+
+  tiny_event_subscription_t on_connect;
+  tiny_event_subscription_t on_disconnect;
+  tiny_event_subscription_init(&on_connect, nullptr, count_connect);
+  tiny_event_subscription_init(&on_disconnect, nullptr, count_disconnect);
+  tiny_event_subscribe(mqtt_client_on_mqtt_connect(&adapter.interface), &on_connect);
+  tiny_event_subscribe(mqtt_client_on_mqtt_disconnect(&adapter.interface), &on_disconnect);
+  connect_events = 0;
+  disconnect_events = 0;
+
+  mqtt_double.on_connect_callback_(false);
+  mqtt_double.on_disconnect_callback_(esphome::mqtt::MQTTClientDisconnectReason::TCP_DISCONNECTED);
+
+  LONGS_EQUAL(1, connect_events);
+  LONGS_EQUAL(1, disconnect_events);
+}
+
+TEST(esphome_mqtt_client_adapter, client_callbacks_are_ignored_after_destroy)
+{
+  esphome::mqtt::MqttTestDouble mqtt_double;
+  esphome::mqtt::global_mqtt_client = &mqtt_double;
+  init_adapter();
+
+  tiny_event_subscription_t on_connect;
+  tiny_event_subscription_t on_disconnect;
+  tiny_event_subscription_init(&on_connect, nullptr, count_connect);
+  tiny_event_subscription_init(&on_disconnect, nullptr, count_disconnect);
+  tiny_event_subscribe(mqtt_client_on_mqtt_connect(&adapter.interface), &on_connect);
+  tiny_event_subscribe(mqtt_client_on_mqtt_disconnect(&adapter.interface), &on_disconnect);
+  connect_events = 0;
+  disconnect_events = 0;
+
+  esphome_mqtt_client_adapter_destroy(&adapter);
+  CHECK(mqtt_double.on_connect_callback_ != nullptr);
+  CHECK(mqtt_double.on_disconnect_callback_ != nullptr);
+  mqtt_double.on_connect_callback_(false);
+  mqtt_double.on_disconnect_callback_(esphome::mqtt::MQTTClientDisconnectReason::TCP_DISCONNECTED);
+
+  LONGS_EQUAL(0, connect_events);
+  LONGS_EQUAL(0, disconnect_events);
+}
+
 TEST(esphome_mqtt_client_adapter, subscribe_write_topic_is_noop)
 {
   init_adapter();

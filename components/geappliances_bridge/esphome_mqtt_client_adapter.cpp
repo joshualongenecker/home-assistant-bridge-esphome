@@ -107,10 +107,14 @@ extern "C" void esphome_mqtt_client_adapter_init(
   auto mqtt_client = esphome::mqtt::global_mqtt_client;
   if (mqtt_client != nullptr) {
     mqtt_client->set_on_connect([self](bool) {
-      esphome_mqtt_client_adapter_notify_connected(self);
+      if (self->initialized) {
+        esphome_mqtt_client_adapter_notify_connected(self);
+      }
     });
     mqtt_client->set_on_disconnect([self](esphome::mqtt::MQTTClientDisconnectReason) {
-      esphome_mqtt_client_adapter_notify_disconnected(self);
+      if (self->initialized) {
+        esphome_mqtt_client_adapter_notify_disconnected(self);
+      }
     });
 
     if (mqtt_client->is_connected()) {
@@ -181,8 +185,6 @@ extern "C" void esphome_mqtt_client_adapter_destroy(
 {
   auto mqtt_client = esphome::mqtt::global_mqtt_client;
   if (mqtt_client != nullptr) {
-    mqtt_client->set_on_connect(nullptr);
-    mqtt_client->set_on_disconnect(nullptr);
     if (self->write_topic_[0] != '\0') {
       mqtt_client->unsubscribe(self->write_topic_);
     }

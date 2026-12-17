@@ -30,7 +30,10 @@ EXPECTED_SENSORS = (
 )
 EXPECTED_BUTTONS = ("Discovery Refresh", "Reconnect Appliance")
 
-REGISTRATION_RE = re.compile(r"App\.register_(sensor|button)\((\w+), (?:ESPHOME_PSTR\()?\"([^\"]+)\"")
+REGISTRATION_RE = re.compile(
+    r"(?:App\.register|esphome::Application::configure)_(sensor|button)"
+    r"\((\w+), (?:ESPHOME_PSTR\()?\"([^\"]+)\""
+)
 WRAPPER_RE = re.compile(r"new\(\w+\) mqtt::MQTT(Sensor|Button)Component\((\w+)\)")
 
 def main(argv: list[str]) -> int:
