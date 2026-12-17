@@ -28,7 +28,7 @@ UART (GEA2 / GEA3)
 [ERD Bridge] -> poll / subscribe ERDs -> erd_cache (fixed array, in-place updates)
    |
    v
-[MQTT publisher task] -> snapshot -> Home Assistant (discovery + telemetry)
+[MQTT publisher, on the loop task] -> snapshot -> Home Assistant (discovery + telemetry)
    ^
    |
 [Write Bridge] <- MQTT write topic <- Home Assistant (commands)
@@ -76,7 +76,7 @@ tries subscribe and falls back to poll).
 ### MQTT
 | File | Responsibility |
 |------|----------------|
-| `erd_cache_mqtt_publisher.h/.cpp` | Background publisher task (Core 0, priority 1); snapshots cache entries and publishes to MQTT. |
+| `erd_cache_mqtt_publisher.h/.cpp` | Publishes one updated ERD per `loop()` pass on the loop task (ADR-0024); snapshots cache entries and publishes to MQTT. |
 | `i_mqtt_client.h` | MQTT client interface (abstraction over ESPHome's MQTT). |
 | `esphome_mqtt_client_adapter.h/.cpp` | ESPHome MQTT client adapter (implements `i_mqtt_client`). |
 

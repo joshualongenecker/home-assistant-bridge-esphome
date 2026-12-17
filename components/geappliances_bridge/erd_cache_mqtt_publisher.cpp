@@ -13,6 +13,9 @@
 #ifndef USE_ESP_IDF
 #error "This component requires ESPHome with framework: type: esp-idf"
 #endif
+#if !defined(USE_MQTT_IDF_ENQUEUE) && !defined(UNIT_TEST_BUILD)
+#error "erd_cache_mqtt_publisher publishes from the loop task and needs USE_MQTT_IDF_ENQUEUE (ADR-0024)"
+#endif
 GEA_TAG(PUBLISHER_TAG) = "erd_cache_mqtt_publisher";
 
 static const uint32_t PUBLISH_RETRY_BACKOFF_MS = 250;

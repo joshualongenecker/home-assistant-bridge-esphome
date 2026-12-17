@@ -170,7 +170,7 @@ void erd_cache_mqtt_publisher_on_connected(erd_cache_mqtt_publisher_t* self);
 - Record the disconnect duration in `last_disconnect_duration_ms`. `disconnect_start_ms` is deliberately **not** reset here: repeated ESPHome reconnect attempts must measure the cumulative outage, not the last blip (the comment in `on_connected()`, `erd_cache_mqtt_publisher.cpp`)
 - If disconnect duration ≥ 60 s: call `erd_cache_mark_all_updated()` to mark all valid cache entries as `update_required`, reset `publish_index` to 0, then log info with the disconnect duration
 - If disconnect duration < 60 s: log info: "MQTT reconnected — resuming ERD cache publishing"
-- Call `erd_cache_mqtt_publisher_signal_work()` to wake the background task
+- Call `erd_cache_mqtt_publisher_signal_work()` so the next `service()` call publishes
 
 ### 5.2 On Disconnect
 
@@ -183,7 +183,7 @@ void erd_cache_mqtt_publisher_on_disconnected(erd_cache_mqtt_publisher_t* self);
 ### 5.3 Behavior While Disconnected
 
 - **`publish_one()`**: returns `false` immediately and increments `missed_loops`
-- **Background task**: the task checks `mqtt_connected` each iteration and skips publishing (loops back to block on `work_semaphore`)
+- **`service()`**: takes the pending wake, sees `mqtt_connected` is false and returns `false` without publishing
 - **Conditional full re-publish after reconnect**: if the disconnect duration exceeded 60 s, all valid cache entries are marked as `update_required` on reconnect and `publish_index` is reset to 0, forcing a full drain of retained values to the broker. Short blips (<60 s) resume normally with only newly updated entries published.
 
 ---
@@ -193,8 +193,8 @@ void erd_cache_mqtt_publisher_on_disconnected(erd_cache_mqtt_publisher_t* self);
 To avoid heap allocation during publishing, the publisher uses fixed-size buffers embedded in the struct:
 | Buffer | Size | Purpose |
 |--------|------|---------|
-| `task_topic` | 128 bytes | MQTT topic string. |
-| `task_hex` | 512 bytes | Hex-encoded payload. |
+| `topic_buf` | 128 bytes | MQTT topic string. |
+| `hex_buf` | 512 bytes | Hex-encoded payload. |
 
 The 512-byte hex buffer supports up to 248 bytes of binary data (`ERD_CACHE_MAX_DATA_SIZE`, 248 × 2 = 496 hex characters + null terminator), with headroom for the protocol's 255-byte on-wire maximum.
 
@@ -248,8 +248,7 @@ Override the time source (defaults to `esphome::millis`). Used for testing to co
 | `i_tiny_event.h` | Event subscription for MQTT connect/disconnect (`tiny_event_subscribe`, `tiny_event_unsubscribe`) |
 | `esphome/core/hal.h` | Time source (`esphome::millis`) |
 | `esphome/core/log.h` | Logging (`ESP_LOGI`, `ESP_LOGW`, `ESP_LOGE`) |
-| `freertos/FreeRTOS.h`, `freertos/task.h`, `freertos/semphr.h` | FreeRTOS task and semaphore APIs (ESP-IDF only) |
-| `esp_task_wdt.h` | Task watchdog reset (ESP-IDF only, used in `stop()` fallback) |
+| `freertos/FreeRTOS.h`, `freertos/semphr.h` | FreeRTOS semaphore and mutex APIs (ESP-IDF only) |
 
 ---
 
@@ -259,8 +258,8 @@ Override the time source (defaults to `esphome::millis`). Used for testing to co
 2. **Retry via re-marking:** If `mqtt_client_publish_raw()` fails (e.g., internal queue full), `erd_cache_mark_unpublished()` re-sets `update_required` so the entry is retried — but the scan iterator has already advanced, so the retry happens on the next full cache pass, and never before the §4 retry-backoff window (250 ms) has elapsed.
 3. **Single device ID:** The publisher is configured with one device ID at init time. Supporting multiple devices would require multiple publisher instances.
 4. **Hex encoding is CPU-intensive:** Converting binary data to hex via `snprintf` per byte is simple but not optimal for large payloads. A lookup table or bit-manipulation approach would be faster.
-5. **One publish per wake:** The ESP-IDF background task publishes exactly one entry per wake, then blocks on `work_semaphore` until it is signalled again. Cadence is set by `signal_work()`, which paces while a large backlog is queued (§2.5) — so a full-cache republish drains in roughly `count / 10` seconds rather than at main-loop rate.
-6. **Semaphore failure is degraded, not fatal:** If any semaphore creation fails in `init()`, the publisher continues with reduced safety (no mutex protection, no clean shutdown handshake). This is acceptable for the single-core ESP32-C3 target where context switches provide natural serialization, but could lead to data races on dual-core ESP32 variants.
+5. **One publish per wake:** `service()` publishes at most one entry per wake and at most one per `loop()` pass. Cadence is set by `signal_work()`, which paces while a large backlog is queued (§2.5) — so a full-cache republish drains in roughly `count / 10` seconds rather than at main-loop rate.
+6. **Semaphore failure is degraded, not fatal:** If any semaphore creation fails in `init()`, the publisher degrades: without `work_semaphore`, `start()` does nothing and nothing is published; without `state_mutex`, shared fields are read and written unprotected. Publishing itself still runs only on the loop task, so the risk is a torn read of a statistic or flag set by an MQTT callback.
 
 ---
 
@@ -278,7 +277,7 @@ void erd_cache_mqtt_publisher_pause(erd_cache_mqtt_publisher_t* self);
 
 - Sets `paused = true` and resets `first_round_done = false`
 - **Thread-safe**: acquires `state_mutex` (100 ms timeout) before modifying state; falls back to unprotected write if mutex creation failed
-- The `paused` flag is checked by the background task in `mqtt_publisher_task()` and by `erd_cache_mqtt_publisher_publish_one()`: when `paused` is `true`, publishing is skipped
+- The `paused` flag is checked by `erd_cache_mqtt_publisher_service()` and by `erd_cache_mqtt_publisher_publish_one()`: when `paused` is `true`, publishing is skipped
 
 ### 11.2 Resume
 
@@ -292,7 +291,7 @@ void erd_cache_mqtt_publisher_resume(erd_cache_mqtt_publisher_t* self);
   stays set and no wake is signalled (`erd_cache_mqtt_publisher_resume()` in `erd_cache_mqtt_publisher.cpp`).
   Nothing retries inside the call; recovery comes from `GeappliancesBridge::update_publisher_state_()`, which calls
   `resume()` on every `loop()` iteration while a cache is attached and HA discovery is not processing
-- After clearing `paused`, calls `erd_cache_mqtt_publisher_signal_work()` so the background task can resume draining. That call is gated: while more than `PUBLISH_PACE_BACKLOG_THRESHOLD` entries are dirty the wake can be deferred by up to `PUBLISH_PACE_INTERVAL_MS` (see §2.5), so `resume()` does not guarantee a give — the main loop calls `signal_work()` again on its next iteration
+- After clearing `paused`, calls `erd_cache_mqtt_publisher_signal_work()` so `service()` can resume draining. That call is gated: while more than `PUBLISH_PACE_BACKLOG_THRESHOLD` entries are dirty the wake can be deferred by up to `PUBLISH_PACE_INTERVAL_MS` (see §2.5), so `resume()` does not guarantee a give — the main loop calls `signal_work()` again on its next iteration
 - Does **not** reset `first_round_done` — the flag is set by the publish loop itself when a full round completes
 
 ### 11.3 First Round Done
@@ -310,11 +309,11 @@ bool erd_cache_mqtt_publisher_first_round_done(erd_cache_mqtt_publisher_t* self)
 
 ### 11.4 Interaction with the Publish Loop
 
-**Background task (`mqtt_publisher_task`):**
-- On each wake (from `work_semaphore` signal), the task acquires `state_mutex` and reads `mqtt_connected`, `paused`, and dependency pointers
-- If `paused` is `true`, the task skips publishing and returns to waiting on `work_semaphore` — no cache entries are published
-- When `resume()` is called, it clears `paused` and calls `signal_work()`, which normally wakes the task immediately; while a large backlog is queued that wake can be deferred by up to `PUBLISH_PACE_INTERVAL_MS` (§2.5). The deferral is bounded by one interval plus one main-loop iteration, because the loop re-signals every pass
-- The task publishes one entry per wake; when the snapshot finds no entry and `first_round_done` is not yet set, it is set to `true`
+**Main-loop service (`erd_cache_mqtt_publisher_service`, §3.1):**
+- On each `loop()` pass it takes a pending wake from `work_semaphore` without waiting, then acquires `state_mutex` and reads `mqtt_connected`, `paused`, and dependency pointers
+- If `paused` is `true`, it consumes the wake and publishes nothing
+- When `resume()` is called, it clears `paused` and calls `signal_work()`, which normally leaves a wake for the `service()` call later in the same pass; while a large backlog is queued that wake can be deferred by up to `PUBLISH_PACE_INTERVAL_MS` (§2.5). The deferral is bounded by one interval plus one main-loop iteration, because the loop re-signals every pass
+- It publishes at most one entry per wake; when the snapshot finds no entry and `first_round_done` is not yet set, it is set to `true`
 
 ### 11.5 Use Case: Pausing During a Home Assistant Discovery Run
 
@@ -340,8 +339,8 @@ ADR-0010 measures.
 
 ## 12. Notes
 
-Cross-cutting decisions live in ADR-0004 (cache arena and snapshot read path), ADR-0005 (pinned task, state mutex,
-task stack, shutdown handshake), ADR-0010 (backoff, pacing, reconnect re-drain), ADR-0011 and ADR-0012 (board
+Cross-cutting decisions live in ADR-0004 (cache arena and snapshot read path), ADR-0024 (publishing on the loop task;
+supersedes ADR-0005), ADR-0010 (backoff, pacing, reconnect re-drain), ADR-0011 and ADR-0012 (board
 address and topic grammar), and ADR-0016 (value-init and guarded destroy). Only module-local decisions and
 tradeoffs are listed here.
 
@@ -371,13 +370,13 @@ tradeoffs are listed here.
    `pause()` and `on_connected()` do.
 
 4. **The steady-state read comes before the loop's own `signal_work()`.** `update_publisher_state_()` reads
-   `first_round_done()` before the `signal_work()` at the end of the same function, because the background task sets the
-   flag during the drain that this give can start: pacing can defer a wake, but it can never advance one past the read.
+   `first_round_done()` before the `signal_work()` at the end of the same function, because `service()`, called after it in the
+   same function, sets the flag during the drain that this give can start: pacing can defer a wake, but it can never advance one past the read.
    The read is not ordered against every wake — `resume()` in the same function signals work on the same iteration
    whenever a cache is attached, whether or not HA discovery had paused the publisher.
 
 5. **A timed-out `state_mutex` take drops the update instead of blocking.** Every acquisition uses a 100 ms timeout.
-   On timeout the task loop keeps `mqtt_connected`/`paused`/dependency checks false and skips the iteration;
+   On timeout `service()` keeps `mqtt_connected`/`paused`/dependency checks false and skips the pass;
    `publish_one()` skips its stats block, so `total_published` and `publish_count_window` can under-count;
    `resume()` leaves `paused` set and gives no wake. Nothing retries inside the call — the main loop re-drives
    `resume()` and `signal_work()` every iteration, and the value itself is protected by the cache lock

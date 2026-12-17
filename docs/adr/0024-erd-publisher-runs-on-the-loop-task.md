@@ -38,10 +38,14 @@ buffers. An ESP32-S3 adapter with a large ERD profile rebooted with
 - A publish costs the loop one queue copy. If a future change makes `publish()`
   blocking again (dropping `USE_MQTT_IDF_ENQUEUE`), publishing must not move
   back to a task; budget it per loop tick instead (ADR-0022).
+- `erd_cache_mqtt_publisher.cpp` refuses to build without `USE_MQTT_IDF_ENQUEUE`
+  (`#error`), so dropping the define fails the build instead of blocking the loop.
 
 ## Code anchors
 
 - `erd_cache_mqtt_publisher.h` / `.cpp`: `service()`, `start()`, `stop()`.
 - `geappliances_bridge.cpp`: `update_publisher_state_()`.
 - `__init__.py`: `cg.add_define("USE_MQTT_IDF_ENQUEUE")`.
-- `test/tests/erd_cache_mqtt_publisher_test.cpp`: `service_*` tests.
+- `test/tests/erd_cache_mqtt_publisher_test.cpp`: `service_*` tests. The FreeRTOS
+  stub's binary semaphore holds one wake (a give sets it, a take clears it), so the
+  tests prove `service()` publishes only after `signal_work()` and follows its pacing.
