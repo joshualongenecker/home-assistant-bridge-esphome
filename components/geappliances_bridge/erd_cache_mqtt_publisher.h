@@ -20,8 +20,6 @@
   #include "freertos/queue.h"
 #endif
 
-enum { ERD_MQTT_PUBLISHER_TASK_STACK_BYTES = 4096 };
-
 typedef struct {
   erd_cache_t* cache;
   i_mqtt_client_t* mqtt_client;
@@ -42,15 +40,11 @@ typedef struct {
   uint32_t disconnect_start_ms;
   uint32_t disconnect_count;
   uint32_t last_disconnect_duration_ms;
-  TaskHandle_t    task_handle;
-  StaticTask_t    task_tcb;
-  StackType_t     task_stack[ERD_MQTT_PUBLISHER_TASK_STACK_BYTES / sizeof(StackType_t)];
   SemaphoreHandle_t work_semaphore;
   SemaphoreHandle_t state_mutex;
-  SemaphoreHandle_t done_semaphore;
-  bool task_running;
-  char task_topic[128];
-  char task_hex[512];
+  bool started;
+  char topic_buf[128];
+  char hex_buf[512];
 } erd_cache_mqtt_publisher_t;
 
 #ifdef __cplusplus
@@ -71,6 +65,8 @@ void erd_cache_mqtt_publisher_start(erd_cache_mqtt_publisher_t* self);
 void erd_cache_mqtt_publisher_stop(erd_cache_mqtt_publisher_t* self);
 
 void erd_cache_mqtt_publisher_signal_work(erd_cache_mqtt_publisher_t* self);
+
+bool erd_cache_mqtt_publisher_service(erd_cache_mqtt_publisher_t* self);
 
 bool erd_cache_mqtt_publisher_publish_one(erd_cache_mqtt_publisher_t* self);
 

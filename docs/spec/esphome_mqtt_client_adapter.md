@@ -68,7 +68,7 @@ void esphome_mqtt_client_adapter_init(
   const char* device_id);
 ```
 
-Store the device ID pointer, initialize the three events, and wire `esphome::mqtt::global_mqtt_client`'s `set_on_connect`/`set_on_disconnect` callbacks to `notify_connected()`/`notify_disconnected()`. If the client is already connected at init time, fire the connect event immediately. A null global client (unit tests, early boot) leaves the events initialized but unwired.
+Store the device ID pointer, initialize the three events, and wire `esphome::mqtt::global_mqtt_client`'s `set_on_connect`/`set_on_disconnect` callbacks to `notify_connected()`/`notify_disconnected()`. Each callback forwards only while `initialized` is `true`: ESPHome adds MQTT callbacks to a list and has no way to remove them, so a callback stays registered for the life of the firmware. If the client is already connected at init time, fire the connect event immediately. A null global client (unit tests, early boot) leaves the events initialized but unwired.
 
 ### 3.2 `esphome_mqtt_client_adapter_notify_disconnected`
 
@@ -100,7 +100,7 @@ Subscribe to the wildcard write topic `geappliances/{device_id}/erd/+/write` (Qo
 void esphome_mqtt_client_adapter_destroy(esphome_mqtt_client_adapter_t* self);
 ```
 
-Clear the global client's connect/disconnect callbacks, unsubscribe from the tracked write topic, null `device_id`, and clear `write_topic_`. Prevents dangling lambda captures from firing after teardown.
+Unsubscribe from the tracked write topic, null `device_id`, clear `write_topic_`, and clear `initialized`. The connect/disconnect callbacks stay registered (ESPHome cannot remove them) but do nothing once `initialized` is `false`. `destroy()` never passes `nullptr` to `set_on_connect`/`set_on_disconnect`: on ESP32 that adds an empty callback that aborts when MQTT next connects or disconnects, and from ESPHome 2026.12.0 it does not compile.
 
 ### 3.6 `esphome_mqtt_client_adapter_publish_raw`
 
@@ -235,7 +235,7 @@ Connect/disconnect callbacks fire from the ESPHome MQTT loop and immediately pub
 
 ### 5.3 Null Safety
 
-Every entry point checks `global_mqtt_client` before use; `destroy()` also clears the global client's connect/disconnect callbacks to prevent dangling captures.
+Every entry point checks `global_mqtt_client` before use; the connect/disconnect callbacks check `initialized`, so they do nothing after `destroy()`.
 
 ### 5.4 Multiple Subscriptions
 
