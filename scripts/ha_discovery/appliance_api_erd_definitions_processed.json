@@ -108240,6 +108240,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -113862,6 +113865,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -118706,6 +118712,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -119994,6 +120003,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -121339,6 +121351,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -126096,28 +126111,171 @@
       "type": "legacy"
     },
     "erd_features": [],
-    "field_name": "Reserved",
-    "field_type": "u8",
+    "field_name": "Remote Cycle Allowable - UV Gentle Sanitize",
+    "field_type": "bool",
     "field_offset": 0,
     "field_size": 32,
     "field_values": null,
     "field_bits": {
       "offset": 70,
-      "size": 2
+      "size": 1
     },
     "review": {
-      "ha_domain": "sensor",
+      "ha_domain": "binary_sensor",
       "device_class": null,
       "unit_of_measurement": null,
       "scaling_factor": null,
-      "state_class": "measurement",
+      "state_class": null,
       "paired_erd": null,
       "pair_role": null,
       "filtered": false,
       "filter_reason": null,
       "reasoning": "",
-      "_domain_confidence": 0.85,
-      "_sc_confidence": 0.7
+      "_domain_confidence": 0.9
+    }
+  },
+  {
+    "erd_id": "0x20a8",
+    "erd_name": "Remote Cycle Selection Allowables",
+    "erd_description": "Bitmap of allowable cycle selections. If the bit is true the given cycle is allowed.",
+    "erd_operations": [
+      "read",
+      "publish",
+      "subscribe"
+    ],
+    "erd_updateClass": {
+      "type": "legacy"
+    },
+    "erd_features": [],
+    "field_name": "Remote Cycle Allowable - UV Fast Sanitize",
+    "field_type": "bool",
+    "field_offset": 0,
+    "field_size": 32,
+    "field_values": null,
+    "field_bits": {
+      "offset": 71,
+      "size": 1
+    },
+    "review": {
+      "ha_domain": "binary_sensor",
+      "device_class": null,
+      "unit_of_measurement": null,
+      "scaling_factor": null,
+      "state_class": null,
+      "paired_erd": null,
+      "pair_role": null,
+      "filtered": false,
+      "filter_reason": null,
+      "reasoning": "",
+      "_domain_confidence": 0.9
+    }
+  },
+  {
+    "erd_id": "0x20a8",
+    "erd_name": "Remote Cycle Selection Allowables",
+    "erd_description": "Bitmap of allowable cycle selections. If the bit is true the given cycle is allowed.",
+    "erd_operations": [
+      "read",
+      "publish",
+      "subscribe"
+    ],
+    "erd_updateClass": {
+      "type": "legacy"
+    },
+    "erd_features": [],
+    "field_name": "Remote Cycle Allowable - Dresses",
+    "field_type": "bool",
+    "field_offset": 0,
+    "field_size": 32,
+    "field_values": null,
+    "field_bits": {
+      "offset": 56,
+      "size": 1
+    },
+    "review": {
+      "ha_domain": "binary_sensor",
+      "device_class": null,
+      "unit_of_measurement": null,
+      "scaling_factor": null,
+      "state_class": null,
+      "paired_erd": null,
+      "pair_role": null,
+      "filtered": false,
+      "filter_reason": null,
+      "reasoning": "",
+      "_domain_confidence": 0.9
+    }
+  },
+  {
+    "erd_id": "0x20a8",
+    "erd_name": "Remote Cycle Selection Allowables",
+    "erd_description": "Bitmap of allowable cycle selections. If the bit is true the given cycle is allowed.",
+    "erd_operations": [
+      "read",
+      "publish",
+      "subscribe"
+    ],
+    "erd_updateClass": {
+      "type": "legacy"
+    },
+    "erd_features": [],
+    "field_name": "Remote Cycle Allowable - Extra Large Load",
+    "field_type": "bool",
+    "field_offset": 0,
+    "field_size": 32,
+    "field_values": null,
+    "field_bits": {
+      "offset": 57,
+      "size": 1
+    },
+    "review": {
+      "ha_domain": "binary_sensor",
+      "device_class": null,
+      "unit_of_measurement": null,
+      "scaling_factor": null,
+      "state_class": null,
+      "paired_erd": null,
+      "pair_role": null,
+      "filtered": false,
+      "filter_reason": null,
+      "reasoning": "",
+      "_domain_confidence": 0.9
+    }
+  },
+  {
+    "erd_id": "0x20a8",
+    "erd_name": "Remote Cycle Selection Allowables",
+    "erd_description": "Bitmap of allowable cycle selections. If the bit is true the given cycle is allowed.",
+    "erd_operations": [
+      "read",
+      "publish",
+      "subscribe"
+    ],
+    "erd_updateClass": {
+      "type": "legacy"
+    },
+    "erd_features": [],
+    "field_name": "Remote Cycle Allowable - Washable Wool",
+    "field_type": "bool",
+    "field_offset": 0,
+    "field_size": 32,
+    "field_values": null,
+    "field_bits": {
+      "offset": 58,
+      "size": 1
+    },
+    "review": {
+      "ha_domain": "binary_sensor",
+      "device_class": null,
+      "unit_of_measurement": null,
+      "scaling_factor": null,
+      "state_class": null,
+      "paired_erd": null,
+      "pair_role": null,
+      "filtered": false,
+      "filter_reason": null,
+      "reasoning": "",
+      "_domain_confidence": 0.9
     }
   },
   {
@@ -126139,8 +126297,8 @@
     "field_size": 32,
     "field_values": null,
     "field_bits": {
-      "offset": 56,
-      "size": 8
+      "offset": 59,
+      "size": 5
     },
     "review": {
       "ha_domain": "sensor",
@@ -130339,6 +130497,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -135096,28 +135257,171 @@
       "type": "static"
     },
     "erd_features": [],
-    "field_name": "Reserved",
-    "field_type": "u8",
+    "field_name": "Remote Cycle Allowable - UV Gentle Sanitize",
+    "field_type": "bool",
     "field_offset": 0,
     "field_size": 32,
     "field_values": null,
     "field_bits": {
       "offset": 70,
-      "size": 2
+      "size": 1
     },
     "review": {
-      "ha_domain": "sensor",
+      "ha_domain": "binary_sensor",
       "device_class": null,
       "unit_of_measurement": null,
       "scaling_factor": null,
-      "state_class": "measurement",
+      "state_class": null,
       "paired_erd": null,
       "pair_role": null,
       "filtered": false,
       "filter_reason": null,
       "reasoning": "",
-      "_domain_confidence": 0.85,
-      "_sc_confidence": 0.7
+      "_domain_confidence": 0.9
+    }
+  },
+  {
+    "erd_id": "0x20d2",
+    "erd_name": "Downloaded Cycle Allowables",
+    "erd_description": "Bitmap of allowable cycle selections. If the bit is true the given cycle is allowed.",
+    "erd_operations": [
+      "read",
+      "publish",
+      "subscribe"
+    ],
+    "erd_updateClass": {
+      "type": "static"
+    },
+    "erd_features": [],
+    "field_name": "Remote Cycle Allowable - UV Fast Sanitize",
+    "field_type": "bool",
+    "field_offset": 0,
+    "field_size": 32,
+    "field_values": null,
+    "field_bits": {
+      "offset": 71,
+      "size": 1
+    },
+    "review": {
+      "ha_domain": "binary_sensor",
+      "device_class": null,
+      "unit_of_measurement": null,
+      "scaling_factor": null,
+      "state_class": null,
+      "paired_erd": null,
+      "pair_role": null,
+      "filtered": false,
+      "filter_reason": null,
+      "reasoning": "",
+      "_domain_confidence": 0.9
+    }
+  },
+  {
+    "erd_id": "0x20d2",
+    "erd_name": "Downloaded Cycle Allowables",
+    "erd_description": "Bitmap of allowable cycle selections. If the bit is true the given cycle is allowed.",
+    "erd_operations": [
+      "read",
+      "publish",
+      "subscribe"
+    ],
+    "erd_updateClass": {
+      "type": "static"
+    },
+    "erd_features": [],
+    "field_name": "Remote Cycle Allowable - Dresses",
+    "field_type": "bool",
+    "field_offset": 0,
+    "field_size": 32,
+    "field_values": null,
+    "field_bits": {
+      "offset": 56,
+      "size": 1
+    },
+    "review": {
+      "ha_domain": "binary_sensor",
+      "device_class": null,
+      "unit_of_measurement": null,
+      "scaling_factor": null,
+      "state_class": null,
+      "paired_erd": null,
+      "pair_role": null,
+      "filtered": false,
+      "filter_reason": null,
+      "reasoning": "",
+      "_domain_confidence": 0.9
+    }
+  },
+  {
+    "erd_id": "0x20d2",
+    "erd_name": "Downloaded Cycle Allowables",
+    "erd_description": "Bitmap of allowable cycle selections. If the bit is true the given cycle is allowed.",
+    "erd_operations": [
+      "read",
+      "publish",
+      "subscribe"
+    ],
+    "erd_updateClass": {
+      "type": "static"
+    },
+    "erd_features": [],
+    "field_name": "Remote Cycle Allowable - Extra Large Load",
+    "field_type": "bool",
+    "field_offset": 0,
+    "field_size": 32,
+    "field_values": null,
+    "field_bits": {
+      "offset": 57,
+      "size": 1
+    },
+    "review": {
+      "ha_domain": "binary_sensor",
+      "device_class": null,
+      "unit_of_measurement": null,
+      "scaling_factor": null,
+      "state_class": null,
+      "paired_erd": null,
+      "pair_role": null,
+      "filtered": false,
+      "filter_reason": null,
+      "reasoning": "",
+      "_domain_confidence": 0.9
+    }
+  },
+  {
+    "erd_id": "0x20d2",
+    "erd_name": "Downloaded Cycle Allowables",
+    "erd_description": "Bitmap of allowable cycle selections. If the bit is true the given cycle is allowed.",
+    "erd_operations": [
+      "read",
+      "publish",
+      "subscribe"
+    ],
+    "erd_updateClass": {
+      "type": "static"
+    },
+    "erd_features": [],
+    "field_name": "Remote Cycle Allowable - Washable Wool",
+    "field_type": "bool",
+    "field_offset": 0,
+    "field_size": 32,
+    "field_values": null,
+    "field_bits": {
+      "offset": 58,
+      "size": 1
+    },
+    "review": {
+      "ha_domain": "binary_sensor",
+      "device_class": null,
+      "unit_of_measurement": null,
+      "scaling_factor": null,
+      "state_class": null,
+      "paired_erd": null,
+      "pair_role": null,
+      "filtered": false,
+      "filter_reason": null,
+      "reasoning": "",
+      "_domain_confidence": 0.9
     }
   },
   {
@@ -135139,8 +135443,8 @@
     "field_size": 32,
     "field_values": null,
     "field_bits": {
-      "offset": 56,
-      "size": 8
+      "offset": 59,
+      "size": 5
     },
     "review": {
       "ha_domain": "sensor",
@@ -135597,6 +135901,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -137925,6 +138232,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -139273,6 +139583,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -140608,6 +140921,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -141943,6 +142259,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -143278,6 +143597,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -144613,6 +144935,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -145948,6 +146273,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -147283,6 +147611,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -148618,6 +148949,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -149953,6 +150287,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -151288,6 +151625,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -152623,6 +152963,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -153958,6 +154301,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -155293,6 +155639,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -156628,6 +156977,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -157963,6 +158315,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -159658,6 +160013,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -160877,6 +161235,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -162096,6 +162457,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -163315,6 +163679,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -164534,6 +164901,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -165753,6 +166123,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -166972,6 +167345,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -168191,6 +168567,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -169410,6 +169789,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -170629,6 +171011,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -171854,6 +172239,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -173265,6 +173653,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -174676,6 +175067,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -176087,6 +176481,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -177585,6 +177982,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -207781,6 +208181,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -207957,6 +208360,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -208133,6 +208539,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -208309,6 +208718,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -208485,6 +208897,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -208661,6 +209076,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -208837,6 +209255,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -209013,6 +209434,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -209189,6 +209613,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -209365,6 +209792,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -209541,6 +209971,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -209717,6 +210150,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -209893,6 +210329,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -210069,6 +210508,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -210245,6 +210687,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -210421,6 +210866,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -211316,6 +211764,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -211491,6 +211942,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -211666,6 +212120,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -211841,6 +212298,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -212016,6 +212476,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -212191,6 +212654,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -212366,6 +212832,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -212541,6 +213010,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -212716,6 +213188,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -212891,6 +213366,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -213066,6 +213544,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -213241,6 +213722,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -213416,6 +213900,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -213591,6 +214078,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -213766,6 +214256,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -213941,6 +214434,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -222272,6 +222768,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -222655,6 +223154,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -225427,6 +225929,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -225602,6 +226107,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -225777,6 +226285,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -225952,6 +226463,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -226127,6 +226641,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -226302,6 +226819,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -226477,6 +226997,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -226652,6 +227175,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -226827,6 +227353,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -227002,6 +227531,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -227177,6 +227709,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -227352,6 +227887,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -227527,6 +228065,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -227702,6 +228243,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -227877,6 +228421,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
@@ -228052,6 +228599,9 @@
       "189": "Drain, Spin and Dry",
       "190": "UV Gentle Sanitize",
       "191": "UV Fast Sanitize",
+      "192": "Dresses",
+      "193": "Extra Large Load",
+      "194": "Washable Wool",
       "254": "RemoteSelection",
       "255": "Reset"
     },
