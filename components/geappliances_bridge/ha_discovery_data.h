@@ -45,7 +45,7 @@ extern const uint8_t ha_discovery_data_refrigeration[];
 // laundry.jsonl chunks
 extern const ha_discovery_chunk_t ha_discovery_chunk_laundry[];
 
-// laundry.jsonl compressed data (87301 bytes from 677026 bytes)
+// laundry.jsonl compressed data (87458 bytes from 684878 bytes)
 extern const uint8_t ha_discovery_data_laundry[];
 
 // dishwasher.jsonl chunks
@@ -97,6 +97,6 @@ extern const uint16_t ha_discovery_category_count;
 
 // FNV-1a hash of all discovery data for change detection.
 // Changes when discovery definitions are updated.
-#define HA_DISCOVERY_DATA_HASH 0xfd944be3u
+#define HA_DISCOVERY_DATA_HASH 0xd05be659u
 
 #endif
